@@ -292,6 +292,66 @@ void main() {
       expect(session.state.value.offline, isTrue);
     });
 
+    /// Signs in to a troop once, so this device remembers it, then
+    /// disconnects as if the page were closed.
+    Future<void> wasInTroopBefore() async {
+      cloud.troop = const TroopInfo(
+          id: 't1', name: 'Troop 1', joinCode: 'J', role: PermissionLevel.editor);
+      await session.attach(cloud, sync: sync);
+      await session.signIn('leader@example.com', 'secret1');
+      expect(session.state.value.troop, isNotNull);
+      await sync.stop();
+      await session.detach();
+      cloud.troop = null; // looking the troop up again would find nothing
+    }
+
+    test('a device that was in a troop opens it without waiting', () async {
+      await wasInTroopBefore();
+      final firebase = Completer<TroopCloud>();
+      final connecting = session.connect(() => firebase.future);
+      await settle();
+      var now = session.state.value;
+      expect(now.troop?.id, 't1', reason: 'open before Firebase answers');
+      expect(now.user?.email, 'leader@example.com');
+      expect(now.connecting, isFalse);
+      expect(PermissionService.state.value.canEdit, isTrue);
+
+      firebase.complete(cloud);
+      await connecting;
+      await settle();
+      now = session.state.value;
+      expect(now.available, isTrue);
+      expect(now.troop?.id, 't1', reason: 'still signed in, so it stays');
+      expect(session.sync!.status.value.phase, isNot(SyncPhase.off),
+          reason: 'syncing starts once Firebase confirms the sign-in');
+      await session.sync!.stop();
+    });
+
+    test('signed out since last time: back to the sign-in page', () async {
+      await wasInTroopBefore();
+      cloud.user = null;
+      await session.connect(() async => cloud);
+      await settle();
+      expect(session.state.value.troop, isNull);
+      expect(session.state.value.user, isNull);
+      expect(PermissionService.state.value.troopAccount, isFalse);
+      // And it doesn't open the troop again next time.
+      await session.detach();
+      final firebase = Completer<TroopCloud>();
+      unawaited(session.connect(() => firebase.future));
+      await settle();
+      expect(session.state.value.troop, isNull);
+      expect(session.state.value.connecting, isTrue);
+    });
+
+    test('no connection: the remembered troop opens offline', () async {
+      await wasInTroopBefore();
+      await session.connect(() async => throw Exception('no signal'));
+      final now = session.state.value;
+      expect(now.offline, isTrue);
+      expect(now.troop?.id, 't1');
+    });
+
     test('signing out can leave or clear this device\'s data', () async {
       await session.attach(cloud, sync: sync);
       await session.createAccount('leader@example.com', 'secret1', 'Leader');

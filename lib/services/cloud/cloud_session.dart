@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../permission_service.dart';
 import 'sync_service.dart';
@@ -84,17 +86,100 @@ class CloudSession {
     );
   }
 
+  /// The account and troop this device was last in, while it waits to hear
+  /// from Firebase that they're still right.
+  (CloudUser, TroopInfo)? _remembered;
+
+  /// Saved on this device only (keys starting `sync_` are never uploaded).
+  static const String _sessionKey = 'sync_session';
+
   /// Connects using [connector], and again with [retry] if that failed, for
   /// example after the internet comes back.
+  ///
+  /// A device that was in a troop last time opens it straight away from its
+  /// own copy, without waiting for Firebase to load and answer. Firebase then
+  /// checks in the background: if the account was signed out or removed
+  /// from the troop, the sign-in pages come back.
   Future<void> connect(Future<TroopCloud> Function() connector) async {
     _connector = connector;
-    state.value = const CloudState(connecting: true);
+    final remembered = _remembered ?? await _recall();
+    _remembered = remembered;
+    if (remembered != null) {
+      final (user, troop) = remembered;
+      _applyRole(troop.role, user: user);
+      state.value = CloudState(user: user, troop: troop);
+    } else {
+      state.value = const CloudState(connecting: true);
+    }
     try {
       await attach(await connector());
     } catch (error) {
       debugPrint('Troop accounts are unavailable: $error');
-      state.value = const CloudState(failed: true);
+      final now = state.value;
+      // Already in the troop from last time: carry on with this device's
+      // copy until the connection comes back.
+      state.value = _remembered != null
+          ? CloudState(
+              failed: true,
+              offline: true,
+              user: now.user,
+              troop: now.troop,
+            )
+          : const CloudState(failed: true);
     }
+  }
+
+  /// The account and troop saved last time, if this device still has that
+  /// troop's data.
+  Future<(CloudUser, TroopInfo)?> _recall() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final text = prefs.getString(_sessionKey);
+      if (text == null) return null;
+      final saved = jsonDecode(text) as Map<String, dynamic>;
+      final troop = TroopInfo(
+        id: saved['troopId'] as String,
+        name: saved['troopName'] as String? ?? '',
+        joinCode: saved['joinCode'] as String? ?? '',
+        role: PermissionLevel.values.firstWhere(
+          (level) => level.name == saved['role'],
+          orElse: () => PermissionLevel.viewer,
+        ),
+      );
+      if (!await SyncService.lastSynced(troop.id)) return null;
+      final user = CloudUser(
+        uid: saved['uid'] as String,
+        email: saved['email'] as String? ?? '',
+        name: saved['name'] as String? ?? '',
+      );
+      return (user, troop);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _remember(CloudUser? user, TroopInfo troop) async {
+    if (user == null) return;
+    _remembered = (user, troop);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _sessionKey,
+      jsonEncode({
+        'uid': user.uid,
+        'email': user.email,
+        'name': user.name,
+        'troopId': troop.id,
+        'troopName': troop.name,
+        'joinCode': troop.joinCode,
+        'role': troop.role.name,
+      }),
+    );
+  }
+
+  Future<void> _forget() async {
+    _remembered = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_sessionKey);
   }
 
   Future<void> retry() async {
@@ -109,16 +194,31 @@ class CloudSession {
 
   /// Connects to [cloud] and follows its sign-ins.
   Future<void> attach(TroopCloud cloud, {SyncService? sync}) async {
-    await detach();
+    await _stopListening();
     _cloud = cloud;
     _sync = sync ?? SyncService(cloud);
     _sync!.revision.addListener(() => dataChanged.value++);
-    final user = cloud.currentUser;
-    _set(user: user, checking: user != null, clearTroop: true);
+    final remembered = _remembered;
+    if (remembered != null) {
+      // Stay in the troop from last time until Firebase says otherwise.
+      _set(user: remembered.$1, troop: remembered.$2);
+    } else {
+      PermissionService.useTroopRole(null);
+      final user = cloud.currentUser;
+      _set(user: user, checking: user != null, clearTroop: true);
+    }
     _authSub = cloud.authChanges().listen(_onUser);
   }
 
   Future<void> detach() async {
+    await _stopListening();
+    _remembered = null;
+    PermissionService.useTroopRole(null);
+    state.value = const CloudState();
+  }
+
+  /// Stops following the previous connection, leaving what's on screen.
+  Future<void> _stopListening() async {
     await _authSub?.cancel();
     await _roleSub?.cancel();
     await _sync?.stop();
@@ -126,8 +226,6 @@ class CloudSession {
     _roleSub = null;
     _cloud = null;
     _sync = null;
-    PermissionService.useTroopRole(null);
-    state.value = const CloudState();
   }
 
   Future<void> _onUser(CloudUser? user) async {
@@ -136,7 +234,21 @@ class CloudSession {
     if (user?.uid != _cloud?.currentUser?.uid) return;
     if (user == null) {
       await _leaveTroopMode();
+      if (_remembered != null) await _forget();
       _set(clearUser: true, clearTroop: true);
+      return;
+    }
+    final remembered = _remembered;
+    if (remembered != null && _roleSub == null) {
+      if (remembered.$1.uid == user.uid) {
+        // Opened from last time: now start syncing, and follow the role,
+        // which also notices if this account was removed from the troop.
+        await _enterTroop(remembered.$2, download: false, user: user);
+        return;
+      }
+      await _forget();
+      _set(user: user, checking: true, clearTroop: true);
+      await _findTroop(download: null);
       return;
     }
     // Already set up by signing in, creating or joining a troop just now.
@@ -168,39 +280,46 @@ class CloudSession {
     );
   }
 
-  Future<void> _enterTroop(TroopInfo troop, {required bool download}) async {
+  Future<void> _enterTroop(
+    TroopInfo troop, {
+    required bool download,
+    CloudUser? user,
+  }) async {
     final cloud = _cloud!;
     final sync = _sync!;
     if (download) await sync.download(troop.id);
     _applyRole(troop.role);
-    _set(user: cloud.currentUser, troop: troop);
+    final me = user ?? cloud.currentUser;
+    _set(user: me, troop: troop);
+    await _remember(me, troop);
     await _roleSub?.cancel();
     _roleSub = cloud.watchRole(troop.id).listen((role) async {
       if (role == null) {
         // Removed from the troop by an Admin.
         await _leaveTroopMode();
+        await _forget();
         _set(clearTroop: true);
         return;
       }
       _applyRole(role);
       final current = state.value.troop;
       if (current != null && current.role != role) {
-        _set(
-          troop: TroopInfo(
-            id: current.id,
-            name: current.name,
-            joinCode: current.joinCode,
-            role: role,
-          ),
+        final updated = TroopInfo(
+          id: current.id,
+          name: current.name,
+          joinCode: current.joinCode,
+          role: role,
         );
+        _set(troop: updated);
+        await _remember(state.value.user, updated);
       }
     });
     await sync.start(troop.id);
   }
 
-  void _applyRole(PermissionLevel role) {
+  void _applyRole(PermissionLevel role, {CloudUser? user}) {
     _sync?.canUpload = role != PermissionLevel.viewer;
-    final user = _cloud?.currentUser;
+    user ??= _cloud?.currentUser ?? state.value.user;
     PermissionService.useTroopRole(
       role,
       name: user?.name.isNotEmpty == true ? user!.name : user?.email ?? '',
@@ -261,6 +380,7 @@ class CloudSession {
     if (troop == null) return;
     await _cloud!.leaveTroop(troop.id);
     await _leaveTroopMode();
+    await _forget();
     _set(clearTroop: true);
   }
 
@@ -270,6 +390,7 @@ class CloudSession {
     await _sync?.syncNow();
     await _leaveTroopMode();
     await _cloud!.signOut();
+    await _forget();
     if (clearDevice) await SyncService.clearDevice();
     _set(clearUser: true, clearTroop: true);
   }

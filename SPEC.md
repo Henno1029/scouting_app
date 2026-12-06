@@ -23,6 +23,30 @@ First screen after signing in, titled "Navigation Hub". Shows the troop logo and
 
 The app bar has Troop Members & Positions (`/members`, signed in to a troop), Troop Account (`/account`), Users & Permissions (`/users`, device-only mode) and Branding & Patrols (`/branding`).
 
+### Campsite background
+
+The home screen and the sign-in pages sit on a drawn campsite (`lib/widgets/campsite/`) that follows the device's clock. The buttons are on a light panel so they stay readable. It shows green wall tents on platforms, dome tents, a flagpole, a camp kitchen under a dining fly, the troop trailer and a fire pit with log benches.
+
+| Time | Scene |
+|---|---|
+| 6–7 AM | Sunrise; Scouts coming out of their tents and stretching, one pacing and yawning. Two Scouts raise the flag (6:06 to 7:00), with a salute as it reaches the top |
+| 7–8 AM | Breakfast cooking (eggs and pancakes): a cook, a helper stirring, two Scouts with plates |
+| 8 AM–12 PM | Morning; Scouts walking around, two on a log talking over their handbook |
+| 12–1 PM | Lunch cooking (hot dogs), same kitchen crew |
+| 1–6 PM | Afternoon; frisbee: wind-up and throw, the catcher running and jumping for it. The trailer door is open with a Scout inside among the gear bins |
+| 6–7 PM | Dinner cooking (Dutch oven stew), same kitchen crew |
+| 7–8 PM | Sunset; Scouts carry wood in from off to the side, stack it on the wood pile by the fire pit and head back for more. Two Scouts lower the flag (7:00 to 7:54) and hold it folded |
+| 8–10 PM | Bonfire; Scouts roasting marshmallows at the edge of the flames |
+| 10 PM–6 AM | Night; fire down to embers, everyone in tents, leader included. Every tent has a lantern at 10 PM; they go out one by one, the last at midnight |
+
+Every other page has the same campsite behind it, washed out to about a fifth of its strength (`CampsiteBackground.faint`, added to every page through the theme's page transitions). It holds still there, so it costs almost nothing to draw. Scouts walking around camp take real steps, with their legs and arms swinging in time with how far they move.
+
+An adult leader in a campaign hat walks slowly around the back of camp in every scene except late night, with a flashlight during the bonfire. On phones (under 600 pixels wide) the wood pile sits above and to the left of the fire pit.
+
+The sun crosses the sky from 6 AM to 8 PM and the moon from 8 PM to 6 AM. The sky color and light change gradually. The flag is raised at sunrise and lowered at sunset.
+
+Debug tools (temporary): the bug button in the corner picks any time, jumps to each scene, or fast-forwards a whole day in 2 minutes. `?camp_hour=21` in the address starts at that hour. Turn both off by setting `debugTools` to `false` in `campsite_clock.dart`.
+
 The Upload Data page offers five file types: Roster, Advancements, Advancement Record (IAR), Activities and Program Calendar. Program Calendar reads both the yearly planning grid and plain date lists.
 
 ## Scout List Screen (Screen 1)

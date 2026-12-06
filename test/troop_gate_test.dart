@@ -48,12 +48,27 @@ void main() {
     expect(find.text('Troop home'), findsOneWidget);
   });
 
+  testWidgets('the troop from last time opens while Firebase loads',
+      (tester) async {
+    session.required = true;
+    session.state.value = const CloudState(
+      user: CloudUser(uid: 'u1', email: 'leader@example.com', name: 'Pat'),
+      troop: TroopInfo(
+          id: 't1', name: 'Troop 1', joinCode: 'X', role: PermissionLevel.editor),
+    );
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('Troop home'), findsOneWidget);
+    expect(find.text('Connecting to your troop...'), findsNothing);
+  });
+
   testWidgets('offline, the device copy can still be used', (tester) async {
     session.required = true;
     session.state.value = const CloudState(failed: true);
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.text('Can\'t reach the troop right now'), findsOneWidget);
+    await tester.ensureVisible(find.text('Use this device\'s copy'));
     await tester.tap(find.text('Use this device\'s copy'));
     await tester.pumpAndSettle();
     expect(find.text('Troop home'), findsOneWidget);

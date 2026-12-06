@@ -25,6 +25,7 @@ import 'services/cloud/cloud_session.dart';
 import 'services/cloud/firestore_troop_cloud.dart';
 import 'services/permission_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/campsite/campsite_background.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,7 +54,7 @@ class TroopApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: "Troop Manager",
-      theme: AppTheme.build(),
+      theme: CampsiteBackground.behindEveryPage(AppTheme.build()),
       initialRoute: "/",
       // Sign-in and the troop code come before every page.
       builder: (context, child) => TroopGate(child: child ?? const SizedBox()),

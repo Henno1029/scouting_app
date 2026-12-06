@@ -5,6 +5,7 @@ import '../services/branding_service.dart';
 import '../services/cloud/cloud_session.dart';
 import '../services/permission_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campsite/campsite_background.dart';
 
 /// One place the home screen can take you.
 class _Destination {
@@ -110,47 +111,60 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          body: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                children: [
-                  _logo(),
-                  const SizedBox(height: 12),
-                  Text(
-                    _troopName == null || _troopName!.isEmpty
-                        ? (cloud.troop?.name ?? 'Troop Manager')
-                        : _troopName!,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: AppTheme.scoutingDarkBlue,
-                      fontWeight: FontWeight.bold,
-                    ),
+          body: CampsiteBackground(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x33000000), blurRadius: 16),
+                    ],
                   ),
-                  const Text(
-                    'Scouting America',
-                    style: TextStyle(
-                      color: AppTheme.scoutingWarmGray,
-                      fontSize: 14,
-                    ),
-                  ),
-                  if (cloud.troop != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        _whoText(cloud, permissions),
-                        style: const TextStyle(
-                          color: AppTheme.scoutingWarmGray,
-                          fontSize: 12,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _logo(),
+                      const SizedBox(height: 12),
+                      Text(
+                        _troopName == null || _troopName!.isEmpty
+                            ? (cloud.troop?.name ?? 'Troop Manager')
+                            : _troopName!,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppTheme.scoutingDarkBlue,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 8),
-                  for (final section in _sections(cloud, permissions))
-                    if (section.$2.isNotEmpty) ...[
-                      _heading(section.$1),
-                      for (final item in section.$2) _navButton(item),
+                      const Text(
+                        'Scouting America',
+                        style: TextStyle(
+                          color: AppTheme.scoutingWarmGray,
+                          fontSize: 14,
+                        ),
+                      ),
+                      if (cloud.troop != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            _whoText(cloud, permissions),
+                            style: const TextStyle(
+                              color: AppTheme.scoutingWarmGray,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      for (final section in _sections(cloud, permissions))
+                        if (section.$2.isNotEmpty) ...[
+                          _heading(section.$1),
+                          for (final item in section.$2) _navButton(item),
+                        ],
                     ],
-                ],
+                  ),
+                ),
               ),
             ),
           ),

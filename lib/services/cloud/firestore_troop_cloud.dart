@@ -62,30 +62,30 @@ class FirestoreTroopCloud implements TroopCloud {
       );
 
   /// Turns Firebase's error codes into plain messages.
-  static CloudException _explain(FirebaseException error) =>
-      CloudException(switch (error.code) {
-        'invalid-email' => 'That email address doesn\'t look right.',
-        'user-not-found' || 'wrong-password' || 'invalid-credential' =>
-          'That email and password don\'t match an account.',
-        'email-already-in-use' =>
-          'An account already uses that email. Try signing in.',
-        'weak-password' => 'Choose a password of at least 6 characters.',
-        'too-many-requests' => 'Too many tries. Wait a few minutes.',
-        'network-request-failed' ||
-        'unavailable' => 'Can\'t reach the internet right now.',
-        'operation-not-allowed' =>
-          'That way of signing in isn\'t switched on for this troop app yet.',
-        'popup-closed-by-user' ||
-        'cancelled-popup-request' => 'Sign-in was cancelled.',
-        'popup-blocked' =>
-          'The browser blocked the sign-in window. Allow pop-ups and try again.',
-        'account-exists-with-different-credential' =>
-          'That email already has an account. Sign in with its password.',
-        'unauthorized-domain' =>
-          'Sign-in isn\'t allowed from this web address.',
-        'permission-denied' => 'Your account isn\'t allowed to do that.',
-        _ => error.message ?? 'Something went wrong (${error.code}).',
-      });
+  static CloudException _explain(FirebaseException error) => CloudException(
+    switch (error.code) {
+      'invalid-email' => 'That email address doesn\'t look right.',
+      'user-not-found' || 'wrong-password' || 'invalid-credential' =>
+        'That email and password don\'t match an account.',
+      'email-already-in-use' =>
+        'An account already uses that email. Try signing in.',
+      'weak-password' => 'Choose a password of at least 6 characters.',
+      'too-many-requests' => 'Too many tries. Wait a few minutes.',
+      'network-request-failed' ||
+      'unavailable' => 'Can\'t reach the internet right now.',
+      'operation-not-allowed' =>
+        'That way of signing in isn\'t switched on for this troop app yet.',
+      'popup-closed-by-user' ||
+      'cancelled-popup-request' => 'Sign-in was cancelled.',
+      'popup-blocked' =>
+        'The browser blocked the sign-in window. Allow pop-ups and try again.',
+      'account-exists-with-different-credential' =>
+        'That email already has an account. Sign in with its password.',
+      'unauthorized-domain' => 'Sign-in isn\'t allowed from this web address.',
+      'permission-denied' => 'Your account isn\'t allowed to do that.',
+      _ => error.message ?? 'Something went wrong (${error.code}).',
+    },
+  );
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
@@ -161,14 +161,24 @@ class FirestoreTroopCloud implements TroopCloud {
     final link = await _db.collection('users').doc(_uid).get();
     final troopId = link.data()?['troopId'] as String?;
     if (troopId == null) return null;
-    final member = await _troop(troopId).collection('members').doc(_uid).get();
-    if (!member.exists) return null;
-    final troop = await _troop(troopId).get();
+    // Both at once: one round trip instead of two on a slow connection.
+    final member = _troop(troopId).collection('members').doc(_uid).get();
+    final troopRecord = _troop(troopId)
+        .get()
+        .then<DocumentSnapshot<Map<String, dynamic>>?>(
+          (record) => record,
+          // Only members can read the troop, so this fails if they aren't one.
+          onError: (_) => null,
+        );
+    if (!(await member).exists) return null;
+    final troop = await troopRecord;
+    if (troop == null) return null;
+    final memberData = (await member).data();
     return TroopInfo(
       id: troopId,
       name: troop.data()?['name'] as String? ?? '',
       joinCode: troop.data()?['joinCode'] as String? ?? '',
-      role: _level(member.data()?['role']),
+      role: _level(memberData?['role']),
     );
   });
 
@@ -225,17 +235,21 @@ class FirestoreTroopCloud implements TroopCloud {
       .doc(_uid)
       .snapshots()
       .map<PermissionLevel?>(
-          (doc) => doc.exists ? _level(doc.data()?['role']) : null)
-      .transform(StreamTransformer.fromHandlers(
-        handleError: (error, stackTrace, sink) {
-          // Being refused also means this account is no longer in the troop.
-          if (error is FirebaseException && error.code == 'permission-denied') {
-            sink.add(null);
-          } else {
-            sink.addError(error, stackTrace);
-          }
-        },
-      ));
+        (doc) => doc.exists ? _level(doc.data()?['role']) : null,
+      )
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (error, stackTrace, sink) {
+            // Being refused also means this account is no longer in the troop.
+            if (error is FirebaseException &&
+                error.code == 'permission-denied') {
+              sink.add(null);
+            } else {
+              sink.addError(error, stackTrace);
+            }
+          },
+        ),
+      );
 
   @override
   Future<List<TroopMember>> members(String troopId) => _guard(() async {
@@ -265,9 +279,11 @@ class FirestoreTroopCloud implements TroopCloud {
   @override
   Future<void> setPosition(String troopId, String uid, String position) =>
       _guard(
-        () => _troop(troopId).collection('members').doc(uid).update({
-          'position': position.trim(),
-        }),
+        () =>
+            _troop(troopId)
+                .collection('members')
+                .doc(uid)
+                .update({'position': position.trim()}),
       );
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/cloud/cloud_session.dart';
 import '../services/cloud/troop_cloud.dart';
 import '../theme/app_theme.dart';
+import '../widgets/campsite/campsite_background.dart';
 
 /// What everyone sees first: sign in, then enter the troop code, then the
 /// troop. Without a connection, it offers this device's own copy instead.
@@ -20,6 +21,9 @@ class TroopGate extends StatelessWidget {
       valueListenable: session.state,
       builder: (context, cloud, _) {
         if (cloud.offline) return child;
+        // In the troop, including straight away from last time while
+        // Firebase is still loading.
+        if (cloud.user != null && cloud.troop != null) return child;
         if (cloud.connecting || cloud.checking) return _alone(const _Waiting());
         if (cloud.failed || !cloud.available) return _alone(const _Offline());
         if (cloud.user == null) return _alone(const SignInPage());
@@ -86,15 +90,27 @@ class _Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [const _Brand(), ...children],
+      body: CampsiteBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x33000000), blurRadius: 16),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [const _Brand(), ...children],
+                  ),
+                ),
               ),
             ),
           ),

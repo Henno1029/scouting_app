@@ -20,7 +20,7 @@ A core feature of this project: **AI will be used to automatically build a calen
 
 ### 2. HomeScreen (`lib/screens/home_screen.dart`)
 - **Type**: StatefulWidget
-- **Purpose**: The home screen, titled "Navigation Hub". Shows the troop logo and name, then a centered column of buttons, each with an icon, under small Scouts, Events and Troop headings. The app bar has the Troop Members & Positions (when signed in to a troop), troop account, users and Branding & Patrols icons.
+- **Purpose**: The home screen, titled "Navigation Hub". Shows the troop logo and name, then a centered column of buttons, each with an icon, under small Scouts, Events and Troop headings. The app bar has the Troop Members & Positions (when signed in to a troop), troop account, users and Branding & Patrols icons. Behind it (and the sign-in pages) is a drawn campsite that changes with the time of day: meals cooking at 7 AM, noon and 6 PM, and a bonfire with marshmallows from 8 to 10 PM. See SPEC.md.
 - **Widgets Used**: `Scaffold`, `AppBar`, `Column`, `ElevatedButton.icon`, `Divider`
 
 ### 3. Event types from keywords
