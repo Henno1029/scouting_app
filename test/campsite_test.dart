@@ -44,10 +44,11 @@ void main() {
     expect(minutes[CampActivity.lunch], 60);
     expect(minutes[CampActivity.dinner], 60);
     expect(minutes[CampActivity.bonfire], 120);
-    expect(
-      CampActivity.values.where((a) => a.cooking),
-      [CampActivity.breakfast, CampActivity.lunch, CampActivity.dinner],
-    );
+    expect(CampActivity.values.where((a) => a.cooking), [
+      CampActivity.breakfast,
+      CampActivity.lunch,
+      CampActivity.dinner,
+    ]);
   });
 
   test('the sun crosses the sky by day and the moon by night', () {
@@ -56,11 +57,15 @@ void main() {
     expect(CampsiteClock.sunProgress(20), 1);
     expect(CampsiteClock.sunProgress(23), isNull);
     expect(CampsiteClock.sunProgress(3), isNull);
-    expect(CampsiteClock.sunProgress(9)!,
-        lessThan(CampsiteClock.sunProgress(15)!));
+    expect(
+      CampsiteClock.sunProgress(9)!,
+      lessThan(CampsiteClock.sunProgress(15)!),
+    );
     expect(CampsiteClock.moonProgress(13), isNull);
-    expect(CampsiteClock.moonProgress(21)!,
-        lessThan(CampsiteClock.moonProgress(2)!));
+    expect(
+      CampsiteClock.moonProgress(21)!,
+      lessThan(CampsiteClock.moonProgress(2)!),
+    );
     expect(CampsiteClock.darkness(12), 0);
     expect(CampsiteClock.darkness(23), 1);
   });
@@ -69,12 +74,18 @@ void main() {
     for (var m = 0; m < 24 * 60; m++) {
       final a = m / 60;
       final b = (m + 1) / 60;
-      expect((CampsiteClock.darkness(a) - CampsiteClock.darkness(b)).abs(),
-          lessThan(0.02), reason: CampsiteClock.format(a));
+      expect(
+        (CampsiteClock.darkness(a) - CampsiteClock.darkness(b)).abs(),
+        lessThan(0.02),
+        reason: CampsiteClock.format(a),
+      );
       final ca = CampsiteClock.skyTop(a);
       final cb = CampsiteClock.skyTop(b);
-      expect((ca.r - cb.r).abs() + (ca.g - cb.g).abs() + (ca.b - cb.b).abs(),
-          lessThan(0.05), reason: CampsiteClock.format(a));
+      expect(
+        (ca.r - cb.r).abs() + (ca.g - cb.g).abs() + (ca.b - cb.b).abs(),
+        lessThan(0.05),
+        reason: CampsiteClock.format(a),
+      );
     }
   });
 
@@ -109,8 +120,11 @@ void main() {
       expect(layout.tents, isNotEmpty);
       for (final tent in layout.tents) {
         for (final tree in layout.trees) {
-          expect((tent - tree).abs(), greaterThan(layout.halfWidth),
-              reason: 'tent at $tent, tree at $tree, screen $size');
+          expect(
+            (tent - tree).abs(),
+            greaterThan(layout.halfWidth),
+            reason: 'tent at $tent, tree at $tree, screen $size',
+          );
         }
       }
     }
@@ -119,9 +133,24 @@ void main() {
   test("seasons start at that year's real equinoxes and solstices", () {
     // Published times (UTC) from the US Naval Observatory.
     final published = {
-      2024: ['2024-03-20 03:06', '2024-06-20 20:51', '2024-09-22 12:44', '2024-12-21 09:20'],
-      2025: ['2025-03-20 09:01', '2025-06-21 02:42', '2025-09-22 18:19', '2025-12-21 15:03'],
-      2026: ['2026-03-20 14:46', '2026-06-21 08:24', '2026-09-23 00:05', '2026-12-21 20:50'],
+      2024: [
+        '2024-03-20 03:06',
+        '2024-06-20 20:51',
+        '2024-09-22 12:44',
+        '2024-12-21 09:20',
+      ],
+      2025: [
+        '2025-03-20 09:01',
+        '2025-06-21 02:42',
+        '2025-09-22 18:19',
+        '2025-12-21 15:03',
+      ],
+      2026: [
+        '2026-03-20 14:46',
+        '2026-06-21 08:24',
+        '2026-09-23 00:05',
+        '2026-12-21 20:50',
+      ],
     };
     for (final MapEntry(key: year, value: times) in published.entries) {
       final dates = SeasonDates.of(year);
@@ -191,24 +220,60 @@ void main() {
       CampOccasion.none,
       reason: 'not today',
     );
+    for (final (type, occasion) in const [
+      ('Committee', CampOccasion.committee),
+      ('Council Activity', CampOccasion.councilActivity),
+      ('OA', CampOccasion.oa),
+      ('Holiday', CampOccasion.holiday),
+      ('Elections', CampOccasion.elections),
+      ('Service Project', CampOccasion.serviceProject),
+      ('Advancement', CampOccasion.advancement),
+      ('Swim', CampOccasion.swim),
+      ('Fundraiser', CampOccasion.fundraiser),
+      ('PLC', CampOccasion.none),
+      ('Roundtable', CampOccasion.none),
+      ('Special Event', CampOccasion.none),
+    ]) {
+      expect(
+        CampOccasion.today([on('Something', today, type: type)], today),
+        occasion,
+        reason: type,
+      );
+    }
+    expect(
+      CampOccasion.today([on('Day hike at the state park', today)], today),
+      CampOccasion.hike,
+    );
+    expect(
+      CampOccasion.today([
+        on('Swim night', today, type: 'Swim'),
+        on('Spring Campout', today, type: 'Campout'),
+      ], today),
+      CampOccasion.campout,
+      reason: 'a campout wins over the other scenes',
+    );
   });
 
-  testWidgets('every season and calendar day draws, wide and on a phone',
-      (tester) async {
+  testWidgets('every season and calendar day draws, wide and on a phone', (
+    tester,
+  ) async {
     for (final size in const [Size(1300, 760), Size(390, 844)]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       for (final season in CampSeason.values) {
         for (final occasion in CampOccasion.values) {
-          for (final hour in const [6.5, 7.5, 15.0, 19.5, 21.0, 22.5]) {
+          for (final hour in const [6.5, 7.5, 10.0, 15.0, 19.5, 21.0, 22.5]) {
             CampsiteClock.seasonOverride.value = season;
             CampsiteClock.occasionOverride.value = occasion;
             CampsiteClock.setHour(hour);
-            await tester.pumpWidget(const MaterialApp(
-              home: CampsiteBackground(child: SizedBox()),
-            ));
-            expect(tester.takeException(), isNull,
-                reason: '$season $occasion $hour at $size');
+            await tester.pumpWidget(
+              const MaterialApp(home: CampsiteBackground(child: SizedBox())),
+            );
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '$season $occasion $hour at $size',
+            );
           }
         }
       }
@@ -219,12 +284,14 @@ void main() {
   testWidgets('"Reduce motion" holds the campsite still', (tester) async {
     CampsiteBackground.animate = true;
     addTearDown(() => CampsiteBackground.animate = false);
-    await tester.pumpWidget(const MaterialApp(
-      home: MediaQuery(
-        data: MediaQueryData(disableAnimations: true),
-        child: CampsiteBackground(child: SizedBox()),
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: CampsiteBackground(child: SizedBox()),
+        ),
       ),
-    ));
+    );
     // With the animation running this would never settle.
     await tester.pumpAndSettle();
     expect(tester.binding.hasScheduledFrame, isFalse);
@@ -243,11 +310,14 @@ void main() {
       for (final size in const [Size(1400, 800), Size(390, 844)]) {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
-        await tester.pumpWidget(const MaterialApp(
-          home: CampsiteBackground(child: SizedBox()),
-        ));
-        expect(tester.takeException(), isNull,
-            reason: '${CampsiteClock.format(hour)} at $size');
+        await tester.pumpWidget(
+          const MaterialApp(home: CampsiteBackground(child: SizedBox())),
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${CampsiteClock.format(hour)} at $size',
+        );
       }
     }
     tester.view.reset();
@@ -256,42 +326,67 @@ void main() {
   testWidgets('the scene is described for screen readers', (tester) async {
     final semantics = tester.ensureSemantics();
     CampsiteClock.setHour(21);
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: CampsiteBackground(child: SizedBox())),
-    ));
-    expect(find.bySemanticsLabel(RegExp('Campsite in .*, bonfire')),
-        findsOneWidget);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CampsiteBackground(child: SizedBox())),
+      ),
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('Campsite in .*, bonfire')),
+      findsOneWidget,
+    );
     CampsiteClock.setHour(7.25);
     await tester.pump();
-    expect(find.bySemanticsLabel(RegExp('Campsite in .*, breakfast')),
-        findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Campsite in .*, breakfast')),
+      findsOneWidget,
+    );
     semantics.dispose();
   });
 
   testWidgets('every page has the faint campsite behind it', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: CampsiteBackground.behindEveryPage(ThemeData()),
-      home: const Scaffold(body: Text('A page')),
-      routes: {'/next': (_) => const Scaffold(body: Text('Next page'))},
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: CampsiteBackground.behindEveryPage(ThemeData()),
+        home: const Scaffold(body: Text('A page')),
+        routes: {'/next': (_) => const Scaffold(body: Text('Next page'))},
+      ),
+    );
     final faint = find.byWidgetPredicate(
-        (w) => w is CampsiteBackground && w.faint);
+      (w) => w is CampsiteBackground && w.faint,
+    );
     expect(faint, findsOneWidget);
-    expect(find.byTooltip('Campsite time (debug)'), findsNothing,
-        reason: 'the debug button is only on the full campsite');
+    expect(
+      find.byTooltip('Campsite time (debug)'),
+      findsNothing,
+      reason: 'the debug button is only on the full campsite',
+    );
     tester.state<NavigatorState>(find.byType(Navigator)).pushNamed('/next');
     await tester.pumpAndSettle();
     expect(find.text('Next page'), findsOneWidget);
     expect(faint, findsWidgets);
-    expect(Theme.of(tester.element(find.text('Next page')))
-        .scaffoldBackgroundColor, Colors.transparent);
+    expect(
+      Theme.of(tester.element(find.text('Next page'))).scaffoldBackgroundColor,
+      Colors.transparent,
+    );
+  });
+
+  testWidgets('the debug button opens the debug panel', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CampsiteBackground(child: SizedBox())),
+      ),
+    );
+    expect(CampsiteClock.debugTools, isTrue);
+    await tester.tap(find.byTooltip('Campsite time (debug)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CampsiteDebugPanel), findsOneWidget);
   });
 
   testWidgets('the debug panel picks the time of day', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: CampsiteBackground(child: SizedBox())),
-    ));
-    await tester.tap(find.byTooltip('Campsite time (debug)'));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: CampsiteDebugPanel())),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('(real time)'), findsOneWidget);
 
@@ -302,13 +397,18 @@ void main() {
 
     await tester.tap(find.text('Breakfast'));
     await tester.pump();
-    expect(CampsiteClock.activityAt(CampsiteClock.hour),
-        CampActivity.breakfast);
+    expect(
+      CampsiteClock.activityAt(CampsiteClock.hour),
+      CampActivity.breakfast,
+    );
 
     await tester.tap(find.text('Fast-forward'));
     await tester.pump(const Duration(seconds: 5));
-    expect(CampsiteClock.hour, closeTo(7.5 + 1, 0.05),
-        reason: '5 seconds is an hour when a day takes 2 minutes');
+    expect(
+      CampsiteClock.hour,
+      closeTo(7.5 + 1, 0.05),
+      reason: '5 seconds is an hour when a day takes 2 minutes',
+    );
     await tester.ensureVisible(find.text('Back to real time and calendar'));
     await tester.tap(find.text('Back to real time and calendar'));
     await tester.pump();

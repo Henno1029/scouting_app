@@ -16,10 +16,12 @@ import '../services/ics_service.dart';
 import '../services/permission_service.dart';
 import '../services/requirement_calculator.dart';
 import '../services/scout_service.dart';
+import '../services/sign_in_sheet_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/event_edit_dialog.dart';
 import '../widgets/event_paperwork_card.dart';
 import 'duty_roster_screen.dart';
+import 'meal_plan_screen.dart';
 import '../widgets/load_error.dart';
 import '../widgets/logo_title.dart';
 
@@ -376,7 +378,16 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
 
-  void _openDutyRoster() {
+  Future<void> _printing(Future<void> Function() print) async {
+    try {
+      await print();
+    } catch (error) {
+      _snack('Printing failed: $error');
+    }
+  }
+
+  /// The scouts going, by patrol.
+  Map<String, List<String>> get _patrolsGoing {
     final patrols = <String, List<String>>{};
     for (final scout in _going) {
       final patrol = (scout['patrol'] ?? '').trim();
@@ -384,6 +395,20 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           .putIfAbsent(patrol.isEmpty ? 'No patrol' : patrol, () => [])
           .add(scout['name'] ?? '');
     }
+    return patrols;
+  }
+
+  void _openMealPlan() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MealPlanScreen(group: _group, patrols: _patrolsGoing),
+      ),
+    );
+  }
+
+  void _openDutyRoster() {
+    final patrols = _patrolsGoing;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -497,10 +522,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               children: [
                 if (_isCampout)
                   OutlinedButton.icon(
+                    onPressed: _openMealPlan,
+                    icon: const Icon(Icons.restaurant_menu),
+                    label: const Text('Meal plan'),
+                  ),
+                if (_isCampout)
+                  OutlinedButton.icon(
                     onPressed: _openDutyRoster,
                     icon: const Icon(Icons.assignment_ind_outlined),
                     label: const Text('Duty roster'),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _printing(() => SignInSheetPdfService.printFor(_group)),
+                  icon: const Icon(Icons.checklist),
+                  label: const Text('Sign-in sheet'),
+                ),
                 OutlinedButton.icon(
                   onPressed: _emailParents,
                   icon: const Icon(Icons.email_outlined),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../theme/app_theme.dart';
 import '../models/event.dart';
 import '../utils/app_dates.dart';
 import 'pdf_fonts.dart';
@@ -14,27 +15,8 @@ class YearCalendarPdfService {
   static final PdfColor _grey = PdfColor.fromInt(0xFF515354);
 
   // Each kind of event gets its own clearly different color, so they're
-  // easy to tell apart on paper. All are light enough for dark text.
-  static const Map<String, PdfColor> _typeColors = {
-    'meeting': PdfColor.fromInt(0xFF6FAEFF), // blue
-    'campout': PdfColor.fromInt(0xFF4CC45A), // green
-    'camping': PdfColor.fromInt(0xFF4CC45A), // green
-    'plc': PdfColor.fromInt(0xFFB98AE6), // purple
-    'committee': PdfColor.fromInt(0xFF4FE8E8), // cyan
-    'roundtable': PdfColor.fromInt(0xFFFF9033), // orange
-    'councilactivity': PdfColor.fromInt(0xFFF66CEE), // magenta
-    'oa': PdfColor.fromInt(0xFFFFE31A), // yellow
-    'holiday': PdfColor.fromInt(0xFFFF6066), // red
-    'specialevent': PdfColor.fromInt(0xFFF4F4F4), // white
-    'event': PdfColor.fromInt(0xFFF4F4F4), // white
-    'courtofhonor': PdfColor.fromInt(0xFFC2F51F), // lime
-    'elections': PdfColor.fromInt(0xFFFFC2C2), // pink
-    'nomeeting': PdfColor.fromInt(0xFFA8A8A8), // grey
-    'serviceproject': PdfColor.fromInt(0xFFD4A26A), // brown
-    'advancement': PdfColor.fromInt(0xFFFFDAB0), // peach
-    'swim': PdfColor.fromInt(0xFFADFFC9), // mint
-  };
-  static final PdfColor _typeFallback = PdfColor.fromInt(0xFFEAEAE6);
+  // easy to tell apart on paper. The colors come from AppTheme, so the app
+  // and the printout match.
 
   /// Splits [size] into one diagonal band per color, each color once and
   /// each band the same area, so none ends up a sliver in a corner.
@@ -97,10 +79,9 @@ class YearCalendarPdfService {
     canvas.restoreContext();
   }
 
-  static PdfColor _typeColor(String type) {
-    final normalized = type.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-    return _typeColors[normalized] ?? _typeFallback;
-  }
+  /// The same colors the app uses for each kind of event.
+  static PdfColor _typeColor(String type) =>
+      PdfColor.fromInt(AppTheme.eventTypeColor(type).toARGB32());
 
   static const List<String> _months = [
     'January',

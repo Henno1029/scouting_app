@@ -9,7 +9,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, getDocs, collection, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, getDocs, collection, query, where, setDoc, updateDoc } from 'firebase/firestore';
 
 let env;
 const CODE = 'JOINCODE1';
@@ -143,5 +143,83 @@ describe('creating a troop', () => {
 
   it('accounts only see their own troop link', async () => {
     await assertFails(getDoc(doc(as('sneaky'), 'users/leader')));
+  });
+});
+
+describe('the AI helper on the troop computer', () => {
+  const job = (askedBy, kind = 'ask') => ({
+    kind, label: 'Who needs Swimming?', request: '{}', askedBy,
+    askedAt: new Date(), status: 'waiting', seen: false,
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'troops/t1/members/computer'), { role: 'viewer' });
+      await updateDoc(doc(db, 'troops/t1'), { aiHelper: 'computer' });
+      await setDoc(doc(db, 'troops/t1/aiJobs/j1'), job('parent'));
+    });
+  });
+
+  it('anyone in the troop can ask a question, even a Viewer', async () => {
+    await assertSucceeds(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent')));
+    await assertFails(setDoc(doc(as('stranger'), 'troops/t1/aiJobs/j3'), job('stranger')));
+  });
+
+  it('only Editors and Admins can ask for sorting', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'types')));
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'types')));
+    await assertFails(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j3'), job('helper', 'other')));
+  });
+
+  it('only Editors and Admins can send a meal worksheet to be read', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'scan')));
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'scan')));
+  });
+
+  it('nobody can ask in someone else\'s name or with an answer filled in', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('leader')));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), { ...job('parent'), answer: 'made up' }));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), { ...job('parent'), status: 'done' }));
+  });
+
+  it('people see only their own questions; the helper sees all of them', async () => {
+    await assertSucceeds(getDoc(doc(as('parent'), 'troops/t1/aiJobs/j1')));
+    await assertFails(getDoc(doc(as('leader'), 'troops/t1/aiJobs/j1')));
+    await assertSucceeds(getDocs(query(collection(as('parent'), 'troops/t1/aiJobs'), where('askedBy', '==', 'parent'))));
+    await assertFails(getDocs(collection(as('leader'), 'troops/t1/aiJobs')));
+    await assertSucceeds(getDocs(query(collection(as('computer'), 'troops/t1/aiJobs'), where('status', '==', 'waiting'))));
+  });
+
+  it('only the helper answers', async () => {
+    const answer = { status: 'done', answer: 'Alex and Sam', answeredAt: new Date(), request: '' };
+    await assertFails(updateDoc(doc(as('parent'), 'troops/t1/aiJobs/j1'), answer));
+    await assertFails(updateDoc(doc(as('leader'), 'troops/t1/aiJobs/j1'), answer));
+    await assertSucceeds(updateDoc(doc(as('computer'), 'troops/t1/aiJobs/j1'), answer));
+    await assertFails(updateDoc(doc(as('computer'), 'troops/t1/aiJobs/j1'), { askedBy: 'computer' }));
+  });
+
+  it('the asker can only mark the answer as seen', async () => {
+    await assertSucceeds(updateDoc(doc(as('parent'), 'troops/t1/aiJobs/j1'), { seen: true }));
+    await assertFails(updateDoc(doc(as('parent'), 'troops/t1/aiJobs/j1'), { status: 'done' }));
+  });
+
+  it('only the chosen helper says it is on, and only Admins choose it', async () => {
+    await assertSucceeds(setDoc(doc(as('computer'), 'troops/t1/aiStatus/helper'), { lastSeen: new Date() }));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiStatus/helper'), { lastSeen: new Date() }));
+    await assertFails(setDoc(doc(as('computer'), 'troops/t1/aiStatus/other'), { lastSeen: new Date() }));
+    await assertSucceeds(getDoc(doc(as('parent'), 'troops/t1/aiStatus/helper')));
+    await assertFails(getDoc(doc(as('stranger'), 'troops/t1/aiStatus/helper')));
+    await assertFails(updateDoc(doc(as('computer'), 'troops/t1'), { aiHelper: 'computer' }));
+    await assertFails(updateDoc(doc(as('helper'), 'troops/t1'), { aiHelper: 'helper' }));
+    await assertSucceeds(updateDoc(doc(as('leader'), 'troops/t1'), { aiHelper: 'parent' }));
+  });
+
+  it('a helper removed from the troop can no longer answer', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await deleteDoc(doc(context.firestore(), 'troops/t1/members/computer'));
+    });
+    await assertFails(getDocs(query(collection(as('computer'), 'troops/t1/aiJobs'), where('status', '==', 'waiting'))));
+    await assertFails(setDoc(doc(as('computer'), 'troops/t1/aiStatus/helper'), { lastSeen: new Date() }));
   });
 });

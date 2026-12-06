@@ -254,7 +254,9 @@ class _ImportScreenState extends State<ImportScreen> {
     setState(() {
       _aiBusy = false;
       if (types.isEmpty) {
-        _classifyStatus = 'Ollama unreachable — kept keyword-based types.';
+        _classifyStatus =
+            "Couldn't reach the AI on this computer or the troop's computer "
+            '— kept keyword-based types.';
       } else {
         _gridDrafts = ProgramTypeClassifier.applyKeywords([
           for (final d in _gridDrafts)

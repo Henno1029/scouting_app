@@ -6,6 +6,7 @@ import '../services/event_service.dart';
 import '../services/ollama_classifier.dart';
 import '../services/permission_service.dart';
 import '../services/scout_service.dart';
+import '../services/sign_in_sheet_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/load_error.dart';
 import '../widgets/logo_title.dart';
@@ -197,7 +198,26 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const LogoTitle('Take Attendance')),
+        appBar: AppBar(
+          title: const LogoTitle('Take Attendance'),
+          actions: [
+            if (_event != null)
+              IconButton(
+                icon: const Icon(Icons.print_outlined),
+                tooltip: 'Print a paper sign-in sheet',
+                onPressed: () async {
+                  try {
+                    await SignInSheetPdfService.printFor(_event!);
+                  } catch (error) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Printing failed: $error')),
+                    );
+                  }
+                },
+              ),
+          ],
+        ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null

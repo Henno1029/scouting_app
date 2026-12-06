@@ -80,6 +80,78 @@ class FakeCloud implements TroopCloud {
   Future<void> delete(String troopId, String key) async => values.remove(key);
   @override
   Stream<List<StoredValue>> watch(String troopId) => remote.stream;
+
+  // The AI helper: tests that need it fill these in.
+  AiHelperInfo helper = const AiHelperInfo();
+  final List<AiJob> aiJobs = [];
+
+  /// When set, the troop computer answers every request with this at once.
+  String? autoAnswer;
+  final StreamController<List<AiJob>> aiJobChanges =
+      StreamController.broadcast();
+
+  @override
+  Future<AiHelperInfo> aiHelper(String troopId) async => helper;
+  @override
+  Future<void> setAiHelper(String troopId, String? uid) async =>
+      helper = AiHelperInfo(uid: uid, lastSeen: helper.lastSeen);
+  @override
+  Future<String> addAiJob(
+    String troopId, {
+    required String kind,
+    required String label,
+    required String request,
+  }) async {
+    final id = 'job${aiJobs.length + 1}';
+    aiJobs.insert(0, AiJob(id: id, kind: kind, label: label));
+    aiJobChanges.add(List.of(aiJobs));
+    if (autoAnswer != null) answer(id, autoAnswer!);
+    return id;
+  }
+
+  @override
+  Stream<List<AiJob>> watchMyAiJobs(String troopId) async* {
+    yield List.of(aiJobs);
+    yield* aiJobChanges.stream;
+  }
+
+  /// The helper answers a request.
+  void answer(String id, String text) {
+    final i = aiJobs.indexWhere((job) => job.id == id);
+    final job = aiJobs[i];
+    aiJobs[i] = AiJob(
+      id: id,
+      kind: job.kind,
+      label: job.label,
+      status: 'done',
+      answer: text,
+      answeredAt: DateTime.now(),
+    );
+    aiJobChanges.add(List.of(aiJobs));
+  }
+
+  @override
+  Future<void> markAiJobSeen(String troopId, String jobId) async {
+    final i = aiJobs.indexWhere((job) => job.id == jobId);
+    if (i < 0) return;
+    final job = aiJobs[i];
+    aiJobs[i] = AiJob(
+      id: job.id,
+      kind: job.kind,
+      label: job.label,
+      status: job.status,
+      answer: job.answer,
+      answeredAt: job.answeredAt,
+      seen: true,
+    );
+    aiJobChanges.add(List.of(aiJobs));
+  }
+
+  @override
+  Future<void> deleteAiJob(String troopId, String jobId) async {
+    aiJobs.removeWhere((job) => job.id == jobId);
+    aiJobChanges.add(List.of(aiJobs));
+  }
 }
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));

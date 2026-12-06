@@ -60,3 +60,7 @@ firestore-rules-test/node_modules/
 firestore-debug.log
 ui-debug.log
 firebase-debug.log
+
+# The AI helper keeps its package list (but not its downloads).
+!tool/ai_helper/package.json
+tool/ai_helper/node_modules/

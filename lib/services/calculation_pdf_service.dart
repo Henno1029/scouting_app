@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'pdf_style.dart';
 import '../data/rank_requirements.dart';
 import '../models/event.dart';
 import 'pdf_fonts.dart';
@@ -43,16 +44,17 @@ class CalculationPdfService {
             style: pw.TextStyle(fontSize: 8, color: _grey),
           ),
         ),
-        build: (_) => [
-          _header(troopName, event, logoBytes, dateLabel),
-          pw.SizedBox(height: 12),
-          for (final result in results) ..._scoutSection(result),
-          pw.SizedBox(height: 4),
-          pw.Text(
-            RequirementCalculator.disclaimer,
-            style: pw.TextStyle(fontSize: 8, color: _grey),
-          ),
-        ],
+        build: (context) =>
+            PdfStyle.keepSections(context, width: 540, height: 680, [
+              _header(troopName, event, logoBytes, dateLabel),
+              pw.SizedBox(height: 12),
+              for (final result in results) ..._scoutSection(result),
+              pw.SizedBox(height: 4),
+              pw.Text(
+                RequirementCalculator.disclaimer,
+                style: pw.TextStyle(fontSize: 8, color: _grey),
+              ),
+            ]),
       ),
     );
     return doc.save();
@@ -133,26 +135,28 @@ class CalculationPdfService {
     final count = result.requirements.length;
     final name = printable(scout.name);
     return [
-      pw.Header(
-        level: 2,
-        decoration: const pw.BoxDecoration(),
-        margin: const pw.EdgeInsets.only(top: 8, bottom: 4),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              scout.rank.isEmpty ? name : '$name (${scout.rank})',
-              style: pw.TextStyle(
-                fontSize: 12,
-                fontWeight: pw.FontWeight.bold,
-                color: _darkBlue,
+      PdfSectionStart(
+        pw.Header(
+          level: 2,
+          decoration: const pw.BoxDecoration(),
+          margin: const pw.EdgeInsets.only(top: 8, bottom: 4),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                scout.rank.isEmpty ? name : '$name (${scout.rank})',
+                style: pw.TextStyle(
+                  fontSize: 12,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _darkBlue,
+                ),
               ),
-            ),
-            pw.Text(
-              count == 1 ? '1 requirement' : '$count requirements',
-              style: pw.TextStyle(fontSize: 9, color: _grey),
-            ),
-          ],
+              pw.Text(
+                count == 1 ? '1 requirement' : '$count requirements',
+                style: pw.TextStyle(fontSize: 9, color: _grey),
+              ),
+            ],
+          ),
         ),
       ),
       if (result.requirements.isEmpty)

@@ -75,7 +75,7 @@ class _DutyRosterScreenState extends State<DutyRosterScreen> {
   @override
   Widget build(BuildContext context) {
     final roster = _roster;
-    final duties = _lines(_duties);
+    final duties = DutyRosterService.jobsOf(_lines(_duties));
     return Scaffold(
       appBar: AppBar(
         title: LogoTitle('Duty Roster'),
@@ -126,7 +126,12 @@ class _DutyRosterScreenState extends State<DutyRosterScreen> {
                     controller: _duties,
                     minLines: 2,
                     maxLines: 6,
-                    decoration: const InputDecoration(labelText: 'Jobs'),
+                    decoration: const InputDecoration(
+                      labelText: 'Jobs',
+                      helperText:
+                          'One per line. List a job twice for two '
+                          'scouts, like Cleanup.',
+                    ),
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 8),

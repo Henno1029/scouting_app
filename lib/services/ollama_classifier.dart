@@ -1,3 +1,5 @@
+import 'cloud/ai_relay.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -16,10 +18,9 @@ class _TypeRule {
   final bool appliesToMeetings;
 
   _TypeRule(this.type, List<String> words, {this.appliesToMeetings = false})
-      : patterns = [
-          for (final word in words)
-            RegExp('\\b$word\\b', caseSensitive: false),
-        ];
+    : patterns = [
+        for (final word in words) RegExp('\\b$word\\b', caseSensitive: false),
+      ];
 
   bool matches(String title) => patterns.any((p) => p.hasMatch(title));
 }
@@ -162,9 +163,14 @@ class ProgramTypeClassifier {
   /// when it's blank or a general one like Meeting or Event.
   static String classify(String title, String type) {
     final current = type.trim();
-    final general = current.isEmpty ||
-        const {'meeting', 'event', 'other', 'special event'}
-            .contains(current.toLowerCase());
+    final general =
+        current.isEmpty ||
+        const {
+          'meeting',
+          'event',
+          'other',
+          'special event',
+        }.contains(current.toLowerCase());
     if (!general) return current;
     final found = keywordType(
       title,
@@ -222,35 +228,31 @@ class OllamaTypeClassifier {
     }
     if (unique.isEmpty) return const {};
 
-    final prompt = _buildPrompt(unique);
+    final body = {
+      'model': model,
+      'prompt': _buildPrompt(unique),
+      'stream': false,
+      // Models that think first can spend the reply limit on it and return
+      // nothing.
+      'think': false,
+      'format': 'json',
+      'options': {
+        'num_ctx': numCtx,
+        'num_predict': numPredict,
+        'temperature': temperature,
+        'top_p': topP,
+      },
+    };
+    // This computer's AI, or else the troop computer's.
+    final text =
+        await _generate(_client, hostOverride ?? host, body, timeout) ??
+        (await AiRelay.run(
+          kind: 'types',
+          label: 'Sort ${unique.length} event types',
+          body: body,
+        )).text;
+    if (text == null) return const {};
     try {
-      final response = await _client
-          .post(
-            Uri.parse('${hostOverride ?? host}/api/generate'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'model': model,
-              'prompt': prompt,
-              'stream': false,
-              // Models that think first can spend the reply limit on it
-              // and return nothing.
-              'think': false,
-              'format': 'json',
-              'options': {
-                'num_ctx': numCtx,
-                'num_predict': numPredict,
-                'temperature': temperature,
-                'top_p': topP,
-              },
-            }),
-          )
-          .timeout(timeout);
-
-      if (response.statusCode != 200) return const {};
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) return const {};
-      final text = decoded['response'];
-      if (text is! String) return const {};
       final parsed = jsonDecode(text);
       if (parsed is! Map<String, dynamic>) return const {};
 
@@ -328,33 +330,33 @@ class OllamaSectionClassifier {
   /// The section [text] belongs in, or null if it fits none. [reachable] is
   /// false if Ollama couldn't give a usable answer at all.
   Future<({bool reachable, String? section})> classify(String text) async {
+    final body = {
+      'model': model,
+      'prompt': buildPrompt(text),
+      'stream': false,
+      // Models that think first spend the short reply limit on it and
+      // return nothing.
+      'think': false,
+      'format': 'json',
+      'options': {
+        'num_ctx': 4096,
+        'num_predict': 64,
+        'temperature': 0.0,
+        'top_p': 0.9,
+      },
+    };
+    // This computer's AI, or else the troop computer's.
+    final reply =
+        await _generate(_client, host, body, timeout) ??
+        (await AiRelay.run(
+          kind: 'section',
+          label: 'Sort a meeting plan row',
+          body: body,
+          wait: const Duration(seconds: 90),
+        )).text;
+    if (reply == null) return (reachable: false, section: null);
     try {
-      final response = await _client
-          .post(
-            Uri.parse('$host/api/generate'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'model': model,
-              'prompt': buildPrompt(text),
-              'stream': false,
-              // Models that think first spend the short reply limit on it and
-              // return nothing.
-              'think': false,
-              'format': 'json',
-              'options': {
-                'num_ctx': 4096,
-                'num_predict': 64,
-                'temperature': 0.0,
-                'top_p': 0.9,
-              },
-            }),
-          )
-          .timeout(timeout);
-      if (response.statusCode != 200) {
-        return (reachable: false, section: null);
-      }
-      final reply = jsonDecode(response.body)['response'];
-      final section = jsonDecode(reply as String)['section'];
+      final section = jsonDecode(reply)['section'];
       return (
         reachable: true,
         section: sections.containsKey(section) ? section as String : null,
@@ -374,5 +376,31 @@ class OllamaSectionClassifier {
         '- none: the item fits none of these\n'
         'Reply with JSON only, in the form {"section": "<name>"}.\n'
         'Item: ${jsonEncode(text)}';
+  }
+}
+
+/// Ollama's answer text from [host], or null if it couldn't be reached or
+/// gave no answer.
+Future<String?> _generate(
+  http.Client client,
+  String host,
+  Map<String, dynamic> body,
+  Duration timeout,
+) async {
+  try {
+    final response = await client
+        .post(
+          Uri.parse('$host/api/generate'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(timeout);
+    if (response.statusCode != 200) return null;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return null;
+    final text = decoded['response'];
+    return text is String ? text : null;
+  } catch (_) {
+    return null;
   }
 }

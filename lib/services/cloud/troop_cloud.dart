@@ -65,6 +65,55 @@ class StoredValue {
   const StoredValue(this.key, this.text);
 }
 
+/// A request for the AI on the troop's computer, and its answer once there
+/// is one. Kinds: `ask` (Ask Your Troop), `types` (sorting event types) and
+/// `section` (sorting a meeting plan row).
+class AiJob {
+  final String id;
+  final String kind;
+
+  /// What was asked, in words: the question, for Ask Your Troop.
+  final String label;
+
+  /// `waiting`, `working`, `done` or `failed`.
+  final String status;
+  final String answer;
+  final DateTime? askedAt;
+  final DateTime? answeredAt;
+
+  /// The asker has seen the answer.
+  final bool seen;
+
+  const AiJob({
+    required this.id,
+    required this.kind,
+    this.label = '',
+    this.status = 'waiting',
+    this.answer = '',
+    this.askedAt,
+    this.answeredAt,
+    this.seen = false,
+  });
+
+  bool get finished => status == 'done' || status == 'failed';
+}
+
+/// The AI helper on the troop's computer: which member account it is, and
+/// when it last checked in.
+class AiHelperInfo {
+  final String? uid;
+  final DateTime? lastSeen;
+
+  const AiHelperInfo({this.uid, this.lastSeen});
+
+  /// It checks in every 30 seconds, so a few minutes without one means the
+  /// computer is off or asleep.
+  bool onlineAt(DateTime now) =>
+      uid != null &&
+      lastSeen != null &&
+      now.difference(lastSeen!).abs() < const Duration(minutes: 2);
+}
+
 /// A problem a person can act on, such as a wrong password or join code.
 class CloudException implements Exception {
   final String message;
@@ -108,4 +157,25 @@ abstract class TroopCloud {
 
   /// Values other leaders change, as they change.
   Stream<List<StoredValue>> watch(String troopId);
+
+  /// The troop computer's AI helper, if an Admin has chosen one.
+  Future<AiHelperInfo> aiHelper(String troopId);
+
+  /// Admins choose which member account is the AI helper; null for none.
+  Future<void> setAiHelper(String troopId, String? uid);
+
+  /// Leaves a request for the AI helper. [request] is the request for the
+  /// AI, as JSON. Returns its id.
+  Future<String> addAiJob(
+    String troopId, {
+    required String kind,
+    required String label,
+    required String request,
+  });
+
+  /// This account's requests and their answers, as they change.
+  Stream<List<AiJob>> watchMyAiJobs(String troopId);
+
+  Future<void> markAiJobSeen(String troopId, String jobId);
+  Future<void> deleteAiJob(String troopId, String jobId);
 }

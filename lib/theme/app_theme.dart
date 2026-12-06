@@ -13,27 +13,31 @@ class AppTheme {
   static const Color scoutingOlive = Color(0xFF243E2C);
   static const Color scoutingYellow = Color(0xFFFFCC00);
 
+  /// One color per kind of event, used in the app, the monthly email and the
+  /// year calendar PDF alike, so every place matches. They are all very
+  /// different, so they are easy to tell apart.
   static const Map<String, Color> _eventTypeColors = {
-    'meeting': Color(0xFFD6E3F0),
-    'campout': Color(0xFFD9EAD3),
-    'camping': Color(0xFFD9EAD3),
-    'plc': Color(0xFFE4DCF1),
-    'committee': Color(0xFFD5EFEF),
-    'roundtable': Color(0xFFF3C98B),
-    'councilactivity': Color(0xFFF5DCE7),
-    'oa': Color(0xFFF0E8C4),
-    'holiday': Color(0xFFFBEAEB),
-    'specialevent': Color(0xFFE3E0DA),
-    'event': Color(0xFFE3E0DA),
-    'courtofhonor': Color(0xFFEED7C9),
-    'elections': Color(0xFFCDE7E0),
-    'nomeeting': Color(0xFFD8D3C9),
-    'serviceproject': Color(0xFFDFE8C0),
-    'advancement': Color(0xFFF9E3A8),
-    'swim': Color(0xFFBCDDEC),
+    'meeting': Color(0xFF6FAEFF), // blue
+    'campout': Color(0xFF4CC45A), // green
+    'camping': Color(0xFF4CC45A), // green
+    'plc': Color(0xFFB98AE6), // purple
+    'committee': Color(0xFF4FE8E8), // cyan
+    'roundtable': Color(0xFFFF9033), // orange
+    'councilactivity': Color(0xFFF66CEE), // magenta
+    'oa': Color(0xFFFFE31A), // yellow
+    'holiday': Color(0xFFFF6066), // red
+    'specialevent': Color(0xFF26B5A0), // teal
+    'event': Color(0xFFB5A642), // olive gold
+    'courtofhonor': Color(0xFFC2F51F), // lime
+    'elections': Color(0xFFFFC2C2), // pink
+    'nomeeting': Color(0xFFA8A8A8), // grey
+    'serviceproject': Color(0xFF7A6FF0), // indigo
+    'advancement': Color(0xFFFFDAB0), // peach
+    'swim': Color(0xFFADFFC9), // mint
   };
 
-  static const Color _eventTypeFallback = Color(0xFFEAEAE6);
+  /// Any other kind of event is a general event: olive gold.
+  static const Color _eventTypeFallback = Color(0xFFB5A642);
 
   static Color eventTypeColor(String type) {
     final normalized = type.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');

@@ -420,7 +420,7 @@ class TroopStatsService {
     );
     if (type == 'meeting' || type == 'troopmeeting') return true;
     return type.isEmpty &&
-        RegExp(r'meeting', caseSensitive: false).hasMatch(event.title);
+        RegExp(r'\bmeeting\b', caseSensitive: false).hasMatch(event.title);
   }
 
   static bool _isServiceEvent(Event event) {

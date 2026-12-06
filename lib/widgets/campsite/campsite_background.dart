@@ -92,6 +92,19 @@ class CampsiteBackground extends StatefulWidget {
     final extra = switch (occasion) {
       CampOccasion.campout => ' It is a campout, so extra tents are up.',
       CampOccasion.courtOfHonor => ' A banner says Court of Honor tonight.',
+      CampOccasion.committee =>
+        ' Committee members sit at a table with papers and coffee.',
+      CampOccasion.councilActivity =>
+        ' A council banner is up, with a canopy tent.',
+      CampOccasion.oa => ' Torches burn around the fire ring.',
+      CampOccasion.holiday => ' String lights hang across camp.',
+      CampOccasion.elections => ' A ballot box sits by a Vote Today sign.',
+      CampOccasion.serviceProject =>
+        ' Rakes, shovels and full trash bags wait by the trailer.',
+      CampOccasion.advancement => ' A board of review table is set up.',
+      CampOccasion.swim => ' A lake shines past camp, by a swim buddy board.',
+      CampOccasion.fundraiser => ' A popcorn stand is open.',
+      CampOccasion.hike => ' Backpacks are lined up by a trail sign.',
       _ => '',
     };
     return 'Campsite in ${CampsiteClock.season.label.toLowerCase()}, '

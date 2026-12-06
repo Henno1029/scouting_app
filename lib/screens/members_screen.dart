@@ -17,6 +17,7 @@ class MembersScreen extends StatefulWidget {
 
 class _MembersScreenState extends State<MembersScreen> {
   List<TroopMember>? _members;
+  AiHelperInfo _helper = const AiHelperInfo();
   String _error = '';
 
   CloudSession get _session => CloudSession.instance;
@@ -34,7 +35,18 @@ class _MembersScreenState extends State<MembersScreen> {
     if (troop == null || _session.cloud == null) return;
     try {
       final members = await _session.cloud!.members(troop.id);
-      if (mounted) setState(() => _members = members);
+      AiHelperInfo helper;
+      try {
+        helper = await _session.cloud!.aiHelper(troop.id);
+      } catch (_) {
+        helper = const AiHelperInfo();
+      }
+      if (mounted) {
+        setState(() {
+          _members = members;
+          _helper = helper;
+        });
+      }
     } on CloudException catch (error) {
       if (mounted) setState(() => _error = error.message);
     }
@@ -101,6 +113,101 @@ class _MembersScreenState extends State<MembersScreen> {
 
   String _label(TroopMember member) =>
       member.name.isNotEmpty ? member.name : member.email;
+
+  /// The AI helper on the troop's computer: whether it's set up and on, and
+  /// for Admins, which account answers.
+  Widget _aiHelperCard(TroopInfo troop, List<TroopMember> members) {
+    TroopMember? current;
+    for (final member in members) {
+      if (member.uid == _helper.uid) current = member;
+    }
+    final waiting = [
+      for (final member in members)
+        if (member.uid != _helper.uid &&
+            member.name.toLowerCase().startsWith('ai helper'))
+          member,
+    ];
+    final on = _helper.onlineAt(DateTime.now());
+    String ago(DateTime time) {
+      final minutes = DateTime.now().difference(time).inMinutes;
+      if (minutes < 60) return '$minutes minutes ago';
+      if (minutes < 48 * 60) return '${minutes ~/ 60} hours ago';
+      return '${minutes ~/ (24 * 60)} days ago';
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.computer, color: AppTheme.scoutingBlue),
+                SizedBox(width: 8),
+                Text(
+                  'Troop computer AI',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.scoutingDarkBlue,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (current != null) ...[
+              Row(
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 12,
+                    color: on ? const Color(0xFF2E7D32) : AppTheme.scoutingRed,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      on
+                          ? '${_label(current)} is on and answering.'
+                          : '${_label(current)} is off'
+                                '${_helper.lastSeen == null ? '' : ' (last on ${ago(_helper.lastSeen!)})'}. '
+                                'Questions wait until it comes back on.',
+                    ),
+                  ),
+                  if (_admin)
+                    TextButton(
+                      onPressed: () => _change(
+                        () => _session.cloud!.setAiHelper(troop.id, null),
+                      ),
+                      child: const Text('Stop using it'),
+                    ),
+                ],
+              ),
+            ] else
+              const Text(
+                'Phones and other computers can use the AI on the troop\'s '
+                'computer. On that computer, start the AI helper in '
+                'tool/ai_helper (its README says how). It joins the troop '
+                'as "AI helper", then an Admin picks it here.',
+                style: TextStyle(color: AppTheme.scoutingWarmGray),
+              ),
+            if (_admin)
+              for (final member in waiting)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.check),
+                    label: Text('Use ${_label(member)} to answer'),
+                    onPressed: () => _change(
+                      () => _session.cloud!.setAiHelper(troop.id, member.uid),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -177,6 +284,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     ),
                   ),
                 ),
+                _aiHelperCard(troop, members),
                 for (final member in members)
                   Card(
                     child: ListTile(

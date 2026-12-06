@@ -1,3 +1,5 @@
+import 'widgets/notification_bell.dart';
+
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -12,12 +14,15 @@ import 'screens/badge_planner_screen.dart';
 import 'screens/branding_screen.dart';
 import 'screens/calculation_screen.dart';
 import 'screens/counselors_screen.dart';
+import 'screens/eagle_projects_screen.dart';
 import 'screens/event_detail_screen.dart';
 import 'screens/event_list_screen.dart';
+import 'screens/gear_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/members_screen.dart';
 import 'screens/newsletter_screen.dart';
+import 'screens/review_ready_screen.dart';
 import 'screens/scout_detail_screen.dart';
 import 'screens/scout_list_screen.dart';
 import 'screens/take_attendance_screen.dart';
@@ -52,17 +57,30 @@ Future<FirestoreTroopCloud> _connectTroopAccounts() async {
   return FirestoreTroopCloud();
 }
 
+/// For messages and pop-ups from outside any one page, like a notification
+/// that the troop computer answered a question.
+final GlobalKey<ScaffoldMessengerState> appMessenger =
+    GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<NavigatorState> appNavigator = GlobalKey<NavigatorState>();
+
 class TroopApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: "Troop Manager",
+      scaffoldMessengerKey: appMessenger,
+      navigatorKey: appNavigator,
       theme: CampsiteBackground.behindEveryPage(AppTheme.build()),
       initialRoute: "/",
       // Sign-in and the troop code come before every page.
       // A new version published while the app is open offers a reload.
+      // Answers from the troop computer pop up wherever you are.
       builder: (context, child) => UpdateBanner(
-        child: TroopGate(child: child ?? const SizedBox()),
+        child: NotificationPopups(
+          messenger: appMessenger,
+          navigator: appNavigator,
+          child: TroopGate(child: child ?? const SizedBox()),
+        ),
       ),
       routes: {
         "/": (context) => const HomeScreen(),
@@ -85,6 +103,9 @@ class TroopApp extends StatelessWidget {
         "/calculation": (context) => const CalculationScreen(),
         "/attendance": (context) => const TakeAttendanceScreen(),
         "/counselors": (context) => const CounselorsScreen(),
+        "/reviewReady": (context) => const ReviewReadyScreen(),
+        "/eagle": (context) => const EagleProjectsScreen(),
+        "/gear": (context) => const GearScreen(),
         "/branding": (context) => BrandingScreen(),
         "/import": (context) => ImportScreen(),
       },

@@ -1,0 +1,12 @@
+{
+  "name": "troop-manager-ai-helper",
+  "private": true,
+  "type": "module",
+  "description": "Runs Troop Manager's AI requests on this computer's local Ollama, for phones and other computers in the troop.",
+  "scripts": {
+    "start": "node ai_helper.mjs"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0"
+  }
+}

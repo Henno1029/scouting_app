@@ -18,6 +18,9 @@ import 'troop_cloud.dart';
 /// - troops/{troopId}/data/{key}: one saved value's version and part count
 /// - troops/{troopId}/data/{key}/parts/{n}: the value's text, in pieces,
 ///   because a Firestore document holds at most 1 MB
+/// - troops/{troopId}/aiJobs/{id}: requests for the AI on the troop's
+///   computer, and its answers
+/// - troops/{troopId}/aiStatus/helper: when that computer last checked in
 class FirestoreTroopCloud implements TroopCloud {
   FirestoreTroopCloud({FirebaseAuth? auth, FirebaseFirestore? firestore})
     : _auth = auth ?? FirebaseAuth.instance,
@@ -402,4 +405,83 @@ class FirestoreTroopCloud implements TroopCloud {
     );
     return controller.stream;
   }
+
+  // ------------------------------------------------------------- AI helper
+
+  CollectionReference<Map<String, dynamic>> _aiJobs(String troopId) =>
+      _troop(troopId).collection('aiJobs');
+
+  static DateTime? _time(Object? value) =>
+      value is Timestamp ? value.toDate() : null;
+
+  @override
+  Future<AiHelperInfo> aiHelper(String troopId) => _guard(() async {
+    final troop = await _troop(troopId).get();
+    final uid = troop.data()?['aiHelper'] as String?;
+    if (uid == null || uid.isEmpty) return const AiHelperInfo();
+    final status = await _troop(troopId)
+        .collection('aiStatus')
+        .doc('helper')
+        .get();
+    return AiHelperInfo(uid: uid, lastSeen: _time(status.data()?['lastSeen']));
+  });
+
+  @override
+  Future<void> setAiHelper(String troopId, String? uid) => _guard(
+    () => _troop(troopId).update({'aiHelper': uid ?? FieldValue.delete()}),
+  );
+
+  @override
+  Future<String> addAiJob(
+    String troopId, {
+    required String kind,
+    required String label,
+    required String request,
+  }) => _guard(() async {
+    final ref = await _aiJobs(troopId).add({
+      'kind': kind,
+      'label': label.length > 300 ? label.substring(0, 300) : label,
+      'request': request,
+      'askedBy': _uid,
+      'askedAt': FieldValue.serverTimestamp(),
+      'status': 'waiting',
+      'seen': false,
+    });
+    return ref.id;
+  });
+
+  @override
+  Stream<List<AiJob>> watchMyAiJobs(String troopId) => _aiJobs(troopId)
+      .where('askedBy', isEqualTo: _uid)
+      .snapshots()
+      .map((snapshot) {
+        final jobs = [
+          for (final doc in snapshot.docs)
+            AiJob(
+              id: doc.id,
+              kind: doc.data()['kind'] as String? ?? '',
+              label: doc.data()['label'] as String? ?? '',
+              status: doc.data()['status'] as String? ?? 'waiting',
+              answer: doc.data()['answer'] as String? ?? '',
+              askedAt: _time(doc.data()['askedAt']),
+              answeredAt: _time(doc.data()['answeredAt']),
+              seen: doc.data()['seen'] == true,
+            ),
+        ];
+        // Newest first; one just asked has no time yet, so it goes first.
+        jobs.sort(
+          (a, b) => (b.askedAt ?? DateTime(9999)).compareTo(
+            a.askedAt ?? DateTime(9999),
+          ),
+        );
+        return jobs;
+      });
+
+  @override
+  Future<void> markAiJobSeen(String troopId, String jobId) =>
+      _guard(() => _aiJobs(troopId).doc(jobId).update({'seen': true}));
+
+  @override
+  Future<void> deleteAiJob(String troopId, String jobId) =>
+      _guard(() => _aiJobs(troopId).doc(jobId).delete());
 }

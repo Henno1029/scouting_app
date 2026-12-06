@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'campsite_clock.dart';
 
+part 'campsite_extras.dart';
+
 /// Draws the campsite for one moment: [hour] picks the scene and the light,
 /// and [time] (seconds, always counting up) moves the flames, smoke and
 /// stars.
@@ -508,6 +510,7 @@ class CampsitePainter extends CustomPainter {
   /// The tents along the back of camp, the flagpole, and the adult leader
   /// walking around behind everything.
   void _back(Canvas canvas, _Scene s) {
+    _occasionFar(canvas, s);
     // On a campout weekend, more tents fill the field behind camp.
     if (s.occasion == CampOccasion.campout) {
       for (final tent in s.campoutTents) {
@@ -528,6 +531,7 @@ class CampsitePainter extends CustomPainter {
       });
     }
     if (s.occasion == CampOccasion.courtOfHonor) _banner(canvas, s);
+    _occasionBack(canvas, s);
     _at(canvas, s.flagpole, s.k * 0.85, () {
       _flagpole(canvas, s);
       if (s.activity == CampActivity.sunrise ||
@@ -569,7 +573,12 @@ class CampsitePainter extends CustomPainter {
   }
 
   /// A Court of Honor banner strung between two poles, with bunting.
-  void _banner(Canvas canvas, _Scene s) {
+  void _banner(
+    Canvas canvas,
+    _Scene s, {
+    String text = 'COURT OF HONOR TONIGHT',
+    Color board = const Color(0xFF003366),
+  }) {
     final (x0, x1, y) = s.banner;
     final k = s.k;
     final pole = Paint()
@@ -599,19 +608,19 @@ class CampsitePainter extends CustomPainter {
           ][i % 3],
       );
     }
-    final board = Rect.fromLTRB(x0 + 10 * k, y, x1 - 10 * k, y + 30 * k);
+    final sign = Rect.fromLTRB(x0 + 10 * k, y, x1 - 10 * k, y + 30 * k);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(board, Radius.circular(4 * k)),
-      Paint()..color = const Color(0xFF003366),
+      RRect.fromRectAndRadius(sign, Radius.circular(4 * k)),
+      Paint()..color = board,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(board.deflate(2.5 * k), Radius.circular(3 * k)),
+      RRect.fromRectAndRadius(sign.deflate(2.5 * k), Radius.circular(3 * k)),
       Paint()
         ..color = const Color(0xFFFFCC00)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5 * k,
     );
-    _text(canvas, 'COURT OF HONOR TONIGHT', board, Colors.white);
+    _text(canvas, text, sign, Colors.white);
   }
 
   /// [text] centered in [box], as big as fits.
@@ -772,6 +781,7 @@ class CampsitePainter extends CustomPainter {
   /// Scouts out and about in the middle of camp.
   void _middle(Canvas canvas, _Scene s) {
     final k = s.k * 0.9;
+    _occasionMiddle(canvas, s);
     switch (s.activity) {
       case CampActivity.sunrise:
         // Scouts just coming out of their tents...
@@ -795,19 +805,8 @@ class CampsitePainter extends CustomPainter {
           range: s.narrow ? 40 : 70,
         );
       case CampActivity.morning:
-        final (left, leftRange) = s.leftWalk;
-        final (right, rightRange) = s.rightWalk;
-        _walker(canvas, s, left.dx, left.dy, k, 3, range: leftRange);
-        _walker(
-          canvas,
-          s,
-          right.dx,
-          right.dy,
-          k,
-          4,
-          range: rightRange,
-          hat: true,
-        );
+        // Two Scouts play baseball on the left while two do bookwork.
+        _baseball(canvas, s, k);
         _bookwork(canvas, s, s.bench, k);
       case CampActivity.afternoon:
         final (left, leftRange) = s.leftWalk;
@@ -853,6 +852,7 @@ class CampsitePainter extends CustomPainter {
     });
     _at(canvas, s.firePit, s.k, () => _firePit(canvas, s));
     _at(canvas, s.woodPile, s.k, () => _woodPile(canvas));
+    _occasionFront(canvas, s);
     if (s.activity == CampActivity.sunset) _stackingWood(canvas, s);
   }
 
@@ -1697,6 +1697,7 @@ class CampsitePainter extends CustomPainter {
         _smoke(canvas, s.t, Offset(-60, top), 0.55, 90);
       });
     }
+    _occasionLights(canvas, s);
   }
 
   /// Lanterns in every tent at 10 PM, going out one by one until the last
@@ -2463,8 +2464,12 @@ class _Scene {
       : (Offset(w * 0.86, middle + 22 * k), 90);
   Offset get yawner => Offset(w * 0.8, middle + 8 * k);
   Offset get bench => Offset(w * (narrow ? 0.82 : 0.7), middle - 6 * k);
-  (double, double) get frisbee =>
-      narrow ? (w * 0.64, w * 0.93) : (w * 0.66, w * 0.88);
+
+  /// Where the frisbee players stand. They move over when an event scene
+  /// is on the right.
+  (double, double) get frisbee => narrow
+      ? (w * 0.64, w * (usesEventSpot ? 0.76 : 0.93))
+      : (w * 0.66, w * (usesEventSpot ? 0.8 : 0.88));
   Offset get sign =>
       narrow ? Offset(w * 0.2, middle) : Offset(w * 0.21, back + 40 * k);
 

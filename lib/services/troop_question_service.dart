@@ -158,6 +158,15 @@ class TroopQuestionService {
       'TROOP DATA\n$summary\n\n'
       'QUESTION\n$question';
 
+  /// The request for Ollama's /api/generate.
+  Map<String, dynamic> requestBody(String question, String summary) => {
+    'model': model,
+    'prompt': buildPrompt(question, summary),
+    'stream': false,
+    'think': false,
+    'options': {'num_ctx': 16384, 'num_predict': 700, 'temperature': 0.2},
+  };
+
   /// The model's answer, or null if Ollama couldn't be reached.
   Future<String?> ask(String question, {String? summary}) async {
     final data = summary ?? await troopSummary();
@@ -166,17 +175,7 @@ class TroopQuestionService {
           .post(
             Uri.parse('$host/api/generate'),
             headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'model': model,
-              'prompt': buildPrompt(question, data),
-              'stream': false,
-              'think': false,
-              'options': {
-                'num_ctx': 16384,
-                'num_predict': 700,
-                'temperature': 0.2,
-              },
-            }),
+            body: jsonEncode(requestBody(question, data)),
           )
           .timeout(timeout);
       if (response.statusCode != 200) return null;

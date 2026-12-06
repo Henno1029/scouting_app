@@ -174,15 +174,43 @@ enum CampOccasion {
   none('Normal day'),
   campout('Campout'),
   courtOfHonor('Court of Honor'),
-  noMeeting('No Meeting');
+  noMeeting('No Meeting'),
+  committee('Committee'),
+  councilActivity('Council Activity'),
+  oa('OA'),
+  holiday('Holiday'),
+  elections('Elections'),
+  serviceProject('Service Project'),
+  advancement('Advancement'),
+  swim('Swim'),
+  fundraiser('Fundraiser'),
+  hike('Hike');
 
   const CampOccasion(this.label);
 
   final String label;
 
+  /// Each kind of event, as the classifier names it with only letters, to
+  /// what the campsite shows for it.
+  static const Map<String, CampOccasion> _byType = {
+    'committee': committee,
+    'councilactivity': councilActivity,
+    'oa': oa,
+    'orderofthearrow': oa,
+    'holiday': holiday,
+    'elections': elections,
+    'serviceproject': serviceProject,
+    'advancement': advancement,
+    'swim': swim,
+    'fundraiser': fundraiser,
+    'hike': hike,
+  };
+
   /// What today's calendar means for the campsite. A No Meeting day wins
   /// over everything, then a Court of Honor, then a campout (any campout
-  /// that includes today, or any event running over several days).
+  /// that includes today, or any event running over several days), then
+  /// the first other kind of event today that has its own scene. A hike is
+  /// found by its name too.
   static CampOccasion today(List<Event> events, DateTime now) {
     final day = DateTime.utc(now.year, now.month, now.day);
     bool covers(EventGroup group) {
@@ -207,9 +235,21 @@ enum CampOccasion {
       if (type == 'nomeeting') return noMeeting;
       if (type == 'courtofhonor') {
         found = courtOfHonor;
-      } else if (found == none &&
+        continue;
+      }
+      // A one-day hike can be sorted as a campout; it's still a hike.
+      final hiking =
+          !group.isMultiDay &&
+          RegExp(
+            r'\bhik(e|es|ing)\b',
+            caseSensitive: false,
+          ).hasMatch(group.first.title);
+      if (found != courtOfHonor &&
+          !hiking &&
           (type == 'campout' || type == 'camping' || group.isMultiDay)) {
         found = campout;
+      } else if (found == none) {
+        found = hiking ? hike : _byType[type] ?? none;
       }
     }
     return found;

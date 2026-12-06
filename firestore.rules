@@ -86,6 +86,55 @@ service cloud.firestore {
         allow delete: if isAdmin(troopId) || (signedIn() && uid == request.auth.uid);
       }
 
+      // The troop's own computer runs the AI for phones (tool/ai_helper/).
+      // An Admin picks which member account is that helper, in the troop's
+      // aiHelper field.
+      function isAiHelper() {
+        return isMember(troopId)
+          && troop(troopId).get('aiHelper', '') == request.auth.uid;
+      }
+
+      // When the helper last checked in. Members read it to see if the
+      // computer is on; only the helper writes it.
+      match /aiStatus/{name} {
+        allow read: if isMember(troopId);
+        allow write: if name == 'helper' && isAiHelper();
+      }
+
+      // Requests for the computer's AI and their answers. Each person sees
+      // only their own; the helper sees them all to answer them.
+      match /aiJobs/{jobId} {
+        allow read: if isMember(troopId)
+          && (resource.data.askedBy == request.auth.uid || isAiHelper());
+        // Anyone in the troop can ask a question. Sorting event types or
+        // meeting plans changes troop data, so that is for Editors and Admins.
+        allow create: if isMember(troopId)
+          && request.resource.data.keys().hasOnly(
+            ['kind', 'label', 'request', 'askedBy', 'askedAt', 'status', 'seen'])
+          && request.resource.data.askedBy == request.auth.uid
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.seen == false
+          && request.resource.data.kind in ['ask', 'types', 'section', 'scan']
+          && (request.resource.data.kind == 'ask' || isEditor(troopId))
+          && request.resource.data.label is string
+          && request.resource.data.label.size() <= 300
+          && request.resource.data.request is string
+          && request.resource.data.request.size() <= 900000;
+        // The helper fills in the answer; the asker only marks it as seen.
+        allow update: if (isAiHelper()
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'answer', 'answeredAt', 'request'])
+            && request.resource.data.status in ['waiting', 'working', 'done', 'failed']
+            && request.resource.data.get('answer', '') is string
+            && request.resource.data.get('answer', '').size() <= 100000)
+          || (isMember(troopId)
+            && resource.data.askedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['seen']));
+        allow delete: if isMember(troopId)
+          && (resource.data.askedBy == request.auth.uid || isAiHelper());
+      }
+
       match /data/{key} {
         allow read: if isMember(troopId);
         allow write: if isEditor(troopId);

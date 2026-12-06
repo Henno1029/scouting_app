@@ -1,3 +1,5 @@
+import '../widgets/notification_bell.dart';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -75,6 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
           appBar: AppBar(
             title: const Text('Navigation Hub'),
             actions: [
+              const NotificationBell(),
               IconButton(
                 icon: const Icon(Icons.groups_2_outlined),
                 tooltip: permissions.canAdmin
@@ -203,6 +206,16 @@ class _HomeScreenState extends State<HomeScreen> {
             Icons.military_tech_outlined,
             () => _open('/badgePlanner'),
           ),
+          _Destination(
+            'Ready for Review',
+            Icons.fact_check_outlined,
+            () => _open('/reviewReady'),
+          ),
+          _Destination(
+            'Eagle Projects',
+            Icons.flag_outlined,
+            () => _open('/eagle'),
+          ),
         ],
       ),
       (
@@ -237,6 +250,11 @@ class _HomeScreenState extends State<HomeScreen> {
             'Calculation Page',
             Icons.calculate_outlined,
             () => _open('/calculation'),
+          ),
+          _Destination(
+            'Gear & Trailer',
+            Icons.inventory_2_outlined,
+            () => _open('/gear'),
           ),
           _Destination(
             'Upload Data',
