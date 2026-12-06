@@ -94,7 +94,7 @@ Full calendar page with month and year views:
 
 - One-page Letter-landscape 12-month grid (like a school wall calendar), Scouting America themed.
 - Header shows troop name (from Branding), optional troop logo, and the year.
-- Days with events are colored by event type, each type a clearly different color (blue meetings, green campouts, purple PLC, cyan committee, orange roundtable, magenta council activities, yellow OA, red holidays, lime Courts of Honor, pink elections, grey No Meeting, brown service projects, peach advancement, mint swim, white general events), with a legend at the bottom; weekday letters shown.
+- Days with events are colored by event type, each type a clearly different color (blue meetings, green campouts, purple PLC, cyan committee, orange roundtable, magenta council activities, yellow OA, red holidays, lime Courts of Honor, pink elections, grey No Meeting, brown service projects, peach advancement, mint swim, white general events). A day with more than one kind of event is split diagonally into one band per kind of event, each color once and each band the same size, with the day number on a small white patch. A legend is at the bottom; weekday letters shown.
 - Exported via the browser print dialog (choose "Save as PDF") using the `printing` + `pdf` packages.
 
 ## Event Detail Screen (Screen 4)

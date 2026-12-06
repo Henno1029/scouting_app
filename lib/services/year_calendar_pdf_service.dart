@@ -36,6 +36,67 @@ class YearCalendarPdfService {
   };
   static final PdfColor _typeFallback = PdfColor.fromInt(0xFFEAEAE6);
 
+  /// Splits [size] into one diagonal band per color, each color once and
+  /// each band the same area, so none ends up a sliver in a corner.
+  static void _stripes(
+    PdfGraphics canvas,
+    PdfPoint size,
+    List<PdfColor> colors,
+  ) {
+    final w = size.x;
+    final h = size.y;
+    // Bands run at 45 degrees. A point (x, y) is in the band holding
+    // x - y, which goes from -h (top left) to w (bottom right).
+    double areaBelow(double c) {
+      // Area of the box where x - y < c.
+      var area = 0.0;
+      const slices = 60;
+      for (var i = 0; i < slices; i++) {
+        final y = h * (i + 0.5) / slices;
+        area += (c + y).clamp(0.0, w) * h / slices;
+      }
+      return area;
+    }
+
+    double cutFor(double area) {
+      var low = -h;
+      var high = w;
+      for (var i = 0; i < 30; i++) {
+        final middle = (low + high) / 2;
+        if (areaBelow(middle) < area) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+      return (low + high) / 2;
+    }
+
+    final total = w * h;
+    final cuts = [
+      -h - 1,
+      for (var i = 1; i < colors.length; i++) cutFor(total * i / colors.length),
+      w + 1,
+    ];
+    canvas
+      ..saveContext()
+      ..drawRect(0, 0, w, h)
+      ..clipPath();
+    for (var i = 0; i < colors.length; i++) {
+      final from = cuts[i];
+      final to = cuts[i + 1];
+      canvas
+        ..moveTo(from, 0)
+        ..lineTo(to, 0)
+        ..lineTo(to + h, h)
+        ..lineTo(from + h, h)
+        ..closePath()
+        ..setFillColor(colors[i])
+        ..fillPath();
+    }
+    canvas.restoreContext();
+  }
+
   static PdfColor _typeColor(String type) {
     final normalized = type.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
     return _typeColors[normalized] ?? _typeFallback;
@@ -407,23 +468,55 @@ class YearCalendarPdfService {
             final date = DateTime(year, month, day);
             final dayEvents = byDay[AppDates.dayKey(date)];
             final isEvent = dayEvents != null && dayEvents.isNotEmpty;
-            final cellColor = isEvent ? _typeColor(dayEvents.first.type) : null;
+            // Each different kind of event that day, in order.
+            final colors = <PdfColor>[];
+            for (final event in dayEvents ?? const <Event>[]) {
+              final color = _typeColor(event.type);
+              if (!colors.contains(color)) colors.add(color);
+            }
+            final number = pw.Text(
+              '$day',
+              style: pw.TextStyle(
+                fontSize: 6,
+                fontWeight: isEvent ? pw.FontWeight.bold : pw.FontWeight.normal,
+                color: isEvent ? _darkBlue : PdfColors.black,
+              ),
+            );
+            if (colors.length > 1) {
+              // Several kinds of event: a diagonal band of each one's color.
+              return pw.SizedBox(
+                height: 14,
+                child: pw.Stack(
+                  alignment: pw.Alignment.center,
+                  children: [
+                    pw.Positioned.fill(
+                      child: pw.CustomPaint(
+                        painter: (canvas, size) =>
+                            _stripes(canvas, size, colors),
+                      ),
+                    ),
+                    // A small white patch keeps the number readable.
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 1.5),
+                      decoration: const pw.BoxDecoration(
+                        color: PdfColors.white,
+                        borderRadius: pw.BorderRadius.all(
+                          pw.Radius.circular(2),
+                        ),
+                      ),
+                      child: number,
+                    ),
+                  ],
+                ),
+              );
+            }
             return pw.Container(
               height: 14,
               alignment: pw.Alignment.center,
-              decoration: cellColor != null
-                  ? pw.BoxDecoration(color: cellColor)
+              decoration: colors.isNotEmpty
+                  ? pw.BoxDecoration(color: colors.single)
                   : null,
-              child: pw.Text(
-                '$day',
-                style: pw.TextStyle(
-                  fontSize: 6,
-                  fontWeight: isEvent
-                      ? pw.FontWeight.bold
-                      : pw.FontWeight.normal,
-                  color: isEvent ? _darkBlue : PdfColors.black,
-                ),
-              ),
+              child: number,
             );
           }),
         ),
