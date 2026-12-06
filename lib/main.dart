@@ -28,6 +28,7 @@ import 'services/cloud/firestore_troop_cloud.dart';
 import 'services/permission_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/campsite/campsite_background.dart';
+import 'widgets/update_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,7 +60,10 @@ class TroopApp extends StatelessWidget {
       theme: CampsiteBackground.behindEveryPage(AppTheme.build()),
       initialRoute: "/",
       // Sign-in and the troop code come before every page.
-      builder: (context, child) => TroopGate(child: child ?? const SizedBox()),
+      // A new version published while the app is open offers a reload.
+      builder: (context, child) => UpdateBanner(
+        child: TroopGate(child: child ?? const SizedBox()),
+      ),
       routes: {
         "/": (context) => const HomeScreen(),
         "/scoutList": (context) => ScoutListScreen(),

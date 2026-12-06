@@ -13,24 +13,26 @@ class YearCalendarPdfService {
   static final PdfColor _red = PdfColor.fromInt(0xFFCE1126);
   static final PdfColor _grey = PdfColor.fromInt(0xFF515354);
 
+  // Each kind of event gets its own clearly different color, so they're
+  // easy to tell apart on paper. All are light enough for dark text.
   static const Map<String, PdfColor> _typeColors = {
-    'meeting': PdfColor.fromInt(0xFFD6E3F0),
-    'campout': PdfColor.fromInt(0xFFD9EAD3),
-    'camping': PdfColor.fromInt(0xFFD9EAD3),
-    'plc': PdfColor.fromInt(0xFFE4DCF1),
-    'committee': PdfColor.fromInt(0xFFD5EFEF),
-    'roundtable': PdfColor.fromInt(0xFFF3C98B),
-    'councilactivity': PdfColor.fromInt(0xFFF5DCE7),
-    'oa': PdfColor.fromInt(0xFFF0E8C4),
-    'holiday': PdfColor.fromInt(0xFFFBEAEB),
-    'specialevent': PdfColor.fromInt(0xFFE3E0DA),
-    'event': PdfColor.fromInt(0xFFE3E0DA),
-    'courtofhonor': PdfColor.fromInt(0xFFEED7C9),
-    'elections': PdfColor.fromInt(0xFFCDE7E0),
-    'nomeeting': PdfColor.fromInt(0xFFD8D3C9),
-    'serviceproject': PdfColor.fromInt(0xFFDFE8C0),
-    'advancement': PdfColor.fromInt(0xFFF9E3A8),
-    'swim': PdfColor.fromInt(0xFFBCDDEC),
+    'meeting': PdfColor.fromInt(0xFF6FAEFF), // blue
+    'campout': PdfColor.fromInt(0xFF4CC45A), // green
+    'camping': PdfColor.fromInt(0xFF4CC45A), // green
+    'plc': PdfColor.fromInt(0xFFB98AE6), // purple
+    'committee': PdfColor.fromInt(0xFF4FE8E8), // cyan
+    'roundtable': PdfColor.fromInt(0xFFFF9033), // orange
+    'councilactivity': PdfColor.fromInt(0xFFF66CEE), // magenta
+    'oa': PdfColor.fromInt(0xFFFFE31A), // yellow
+    'holiday': PdfColor.fromInt(0xFFFF6066), // red
+    'specialevent': PdfColor.fromInt(0xFFF4F4F4), // white
+    'event': PdfColor.fromInt(0xFFF4F4F4), // white
+    'courtofhonor': PdfColor.fromInt(0xFFC2F51F), // lime
+    'elections': PdfColor.fromInt(0xFFFFC2C2), // pink
+    'nomeeting': PdfColor.fromInt(0xFFA8A8A8), // grey
+    'serviceproject': PdfColor.fromInt(0xFFD4A26A), // brown
+    'advancement': PdfColor.fromInt(0xFFFFDAB0), // peach
+    'swim': PdfColor.fromInt(0xFFADFFC9), // mint
   };
   static final PdfColor _typeFallback = PdfColor.fromInt(0xFFEAEAE6);
 
@@ -141,7 +143,7 @@ class YearCalendarPdfService {
       ),
       pw.SizedBox(height: 3),
       pw.Text(
-        '${events.length} events · days highlighted in red on the calendar',
+        '${events.length} events · days colored by event type on the calendar',
         style: pw.TextStyle(fontSize: 8, color: _grey),
       ),
       pw.SizedBox(height: 8),
@@ -293,6 +295,7 @@ class YearCalendarPdfService {
                 height: 8,
                 decoration: pw.BoxDecoration(
                   color: _typeColor(entry.key),
+                  border: pw.Border.all(color: PdfColors.grey600, width: 0.4),
                   borderRadius: pw.BorderRadius.all(pw.Radius.circular(2)),
                 ),
               ),

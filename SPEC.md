@@ -94,7 +94,7 @@ Full calendar page with month and year views:
 
 - One-page Letter-landscape 12-month grid (like a school wall calendar), Scouting America themed.
 - Header shows troop name (from Branding), optional troop logo, and the year.
-- Days with events are highlighted in red; weekday letters shown.
+- Days with events are colored by event type, each type a clearly different color (blue meetings, green campouts, purple PLC, cyan committee, orange roundtable, magenta council activities, yellow OA, red holidays, lime Courts of Honor, pink elections, grey No Meeting, brown service projects, peach advancement, mint swim, white general events), with a legend at the bottom; weekday letters shown.
 - Exported via the browser print dialog (choose "Save as PDF") using the `printing` + `pdf` packages.
 
 ## Event Detail Screen (Screen 4)
@@ -161,6 +161,7 @@ Both buttons are on the Scout List Screen and open the print dialog.
 - **Event Detail** also has a **Duty roster** for campouts (jobs rotated fairly within each patrol, printable), **Email parents** (opens the email app with parents in BCC, or copies the message), **Add to calendar** (.ics file), and **Export attendance** (a spreadsheet file). The calendar's app bar saves every shown event as one .ics file.
 - Roster imports also keep **Parent Email**.
 - The web app can be installed and works offline through `web/offline_worker.js`.
+- **New versions**: a tab or installed window left open keeps running the version it loaded. While open, the app asks its own website every 5 minutes (and when you come back to it) which build it serves, using the app code's ETag. When a newer one has been published, a bar at the bottom says "A new version of Troop Manager is ready" with **Reload** and **Later** (`UpdateService`, `UpdateBanner`).
 
 - **Monthly Email** (`/newsletter`, a button on the hub): a formatted troop newsletter for a chosen month, with a Scoutmaster's message (saved per month), the month's events, campouts, congratulations for ranks and merit badges earned the month before, birthdays (first names), and the first events of next month. Names can be left out. It copies as a formatted email to paste into Gmail or Outlook, opens the email app with parents in BCC, or saves as a web page.
 - The app is published with Firebase Hosting at troop-manager-welle.web.app. Hosting serves only the app; scout data reaches Firebase only through troop sync (see Troop Accounts below).

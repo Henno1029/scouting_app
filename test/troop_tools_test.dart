@@ -13,7 +13,9 @@ import 'package:scouting_app/services/event_service.dart';
 import 'package:scouting_app/services/paperwork_service.dart';
 import 'package:scouting_app/services/permission_service.dart';
 import 'package:scouting_app/services/troop_stats_service.dart';
+import 'package:scouting_app/services/update_service.dart';
 import 'package:scouting_app/widgets/event_paperwork_card.dart';
+import 'package:scouting_app/widgets/update_banner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -222,5 +224,25 @@ void main() {
       expect(find.textContaining('Counselor: Pat Leader'), findsOneWidget);
       expect(find.textContaining('No counselor listed'), findsOneWidget);
     });
+  });
+
+  testWidgets('a newer version offers a reload, which can wait',
+      (tester) async {
+    final updates = UpdateService.instance;
+    addTearDown(() => updates.available.value = false);
+    await tester.pumpWidget(const MaterialApp(
+      home: UpdateBanner(child: Text('Troop home')),
+    ));
+    expect(find.text('Reload'), findsNothing);
+
+    updates.available.value = true;
+    await tester.pump();
+    expect(find.text('A new version of Troop Manager is ready.'),
+        findsOneWidget);
+    expect(find.text('Troop home'), findsOneWidget);
+
+    await tester.tap(find.text('Later'));
+    await tester.pump();
+    expect(find.text('Reload'), findsNothing);
   });
 }
