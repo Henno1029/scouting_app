@@ -6,6 +6,7 @@ import '../models/event.dart';
 import '../models/event_group.dart';
 import '../services/activity_progress_service.dart';
 import '../services/advancement_service.dart';
+import '../services/attendance_service.dart';
 import '../services/branding_service.dart';
 import '../services/cloud/cloud_session.dart';
 import '../services/calculation_pdf_service.dart';
@@ -45,6 +46,9 @@ class _CalculationScreenState extends State<CalculationScreen>
   bool _includePast = false;
   String? _eventId;
   final Set<String> _attending = {};
+
+  /// Whether [_attending] was filled in from the event's saved attendance.
+  bool _fromAttendance = false;
 
   @override
   void initState() {
@@ -179,6 +183,25 @@ class _CalculationScreenState extends State<CalculationScreen>
     }
   }
 
+  /// Picks an event, and ticks whoever was recorded at it if attendance
+  /// was taken.
+  Future<void> _chooseEvent(String? id) async {
+    setState(() {
+      _eventId = id;
+      _fromAttendance = false;
+    });
+    if (id == null) return;
+    final saved = (await AttendanceService.load(id)).scouts;
+    if (!mounted || _eventId != id || saved.isEmpty) return;
+    final known = {for (final scout in _scouts) scout.name};
+    setState(() {
+      _attending
+        ..clear()
+        ..addAll(saved.where(known.contains));
+      _fromAttendance = true;
+    });
+  }
+
   void _toggleScout(String name, bool attending) {
     setState(() {
       if (attending) {
@@ -298,7 +321,7 @@ class _CalculationScreenState extends State<CalculationScreen>
                       ),
                     ),
                 ],
-                onChanged: (id) => setState(() => _eventId = id),
+                onChanged: _chooseEvent,
               ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -339,6 +362,17 @@ class _CalculationScreenState extends State<CalculationScreen>
                 ],
               ],
             ),
+            if (_fromAttendance)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Filled in from the attendance taken at this event.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.scoutingWarmGray,
+                  ),
+                ),
+              ),
             if (_scouts.isEmpty)
               _note(
                 'No scouts yet. Add them on the Scout Page or import a roster.',

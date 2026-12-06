@@ -3,7 +3,9 @@ import '../models/event_group.dart';
 import '../utils/app_dates.dart';
 import 'advancement_service.dart';
 import 'csv_import_service.dart';
+import 'attendance_service.dart';
 import 'event_service.dart';
+import 'ollama_classifier.dart';
 import 'scout_service.dart';
 
 /// Something a scout earned, and when.
@@ -27,6 +29,9 @@ class ScoutStats {
   final double campingNights;
   final double hikingMiles;
 
+  /// Meetings with attendance taken that this scout came to.
+  final int meetingsAttended;
+
   const ScoutStats({
     required this.name,
     this.patrol = '',
@@ -38,6 +43,7 @@ class ScoutStats {
     this.serviceHours = 0,
     this.campingNights = 0,
     this.hikingMiles = 0,
+    this.meetingsAttended = 0,
   });
 }
 
@@ -83,6 +89,9 @@ class TroopStats {
   /// Advancement rows with no readable date, which can't be counted.
   final int undatedRecords;
 
+  /// Meetings in these dates that had attendance taken.
+  final int meetingsTaken;
+
   const TroopStats({
     required this.since,
     required this.until,
@@ -94,7 +103,18 @@ class TroopStats {
     this.eventsByType = const {},
     this.currentRanks = const {},
     this.undatedRecords = 0,
+    this.meetingsTaken = 0,
   });
+
+  /// Scouts at each meeting with attendance taken, on average.
+  double get averageAtMeeting => meetingsTaken == 0
+      ? 0
+      : scouts.fold(0, (sum, scout) => sum + scout.meetingsAttended) /
+            meetingsTaken;
+
+  /// How many of the roster came to an average meeting, from 0 to 1.
+  double get attendanceRate =>
+      scouts.isEmpty ? 0 : averageAtMeeting / scouts.length;
 
   int _sumItems(List<EarnedItem> Function(ScoutStats) items) =>
       scouts.fold(0, (sum, scout) => sum + items(scout).length);
@@ -234,6 +254,22 @@ class TroopStatsService {
 
     final activity = await _readActivity(inRange);
     final index = await AdvancementIndex.load();
+    final events = await EventService.load();
+
+    // Meeting attendance: each meeting in these dates with attendance taken.
+    final attendance = await AttendanceService.loadAll();
+    final meetingsAttended = <String, int>{};
+    var meetingsTaken = 0;
+    for (final group in EventGroup.combine(events)) {
+      if (!inRange(group.start) || !_isMeeting(group.first)) continue;
+      final present = attendance[group.id];
+      if (present == null || present.isEmpty) continue;
+      meetingsTaken++;
+      for (final name in present) {
+        final key = _nameKey(name);
+        meetingsAttended[key] = (meetingsAttended[key] ?? 0) + 1;
+      }
+    }
 
     final scouts = <ScoutStats>[];
     final currentCounts = <String, int>{};
@@ -290,12 +326,13 @@ class TroopStatsService {
           serviceHours: logged?.hours ?? 0,
           campingNights: logged?.nights ?? 0,
           hikingMiles: logged?.miles ?? 0,
+          meetingsAttended: meetingsAttended[_nameKey(name)] ?? 0,
         ),
       );
     }
     scouts.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-    final calendar = EventGroup.combine(await EventService.load())
+    final calendar = EventGroup.combine(events)
         .where(
           (group) =>
               !_day(group.start).isBefore(start) &&
@@ -372,7 +409,18 @@ class TroopStatsService {
           if (currentCounts.containsKey(rank)) rank: currentCounts[rank]!,
       },
       undatedRecords: undated,
+      meetingsTaken: meetingsTaken,
     );
+  }
+
+  /// A troop meeting, by its type or, failing that, its title.
+  static bool _isMeeting(Event event) {
+    final type = _normalize(
+      ProgramTypeClassifier.classify(event.title, event.type),
+    );
+    if (type == 'meeting' || type == 'troopmeeting') return true;
+    return type.isEmpty &&
+        RegExp(r'meeting', caseSensitive: false).hasMatch(event.title);
   }
 
   static bool _isServiceEvent(Event event) {

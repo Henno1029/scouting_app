@@ -8,10 +8,42 @@ import 'campsite_clock.dart';
 /// and [time] (seconds, always counting up) moves the flames, smoke and
 /// stars.
 class CampsitePainter extends CustomPainter {
-  CampsitePainter({required this.hourOf, required this.timeOf, super.repaint});
+  CampsitePainter({
+    required this.hourOf,
+    required this.timeOf,
+    this.seasonOf,
+    this.occasionOf,
+    super.repaint,
+  });
 
   final double Function() hourOf;
   final double Function() timeOf;
+
+  /// The time of year; today's date if not given.
+  final CampSeason Function()? seasonOf;
+
+  /// What's on the troop calendar today; a normal day if not given.
+  final CampOccasion Function()? occasionOf;
+
+  /// Where the campout tents and the trees are on a campout day, for
+  /// checking they don't overlap: x positions, and the tent and tree
+  /// half-widths.
+  @visibleForTesting
+  static ({List<double> tents, List<double> trees, double halfWidth})
+  campoutLayout(Size size) {
+    final scene = _Scene(size, 12, 0, CampSeason.summer, CampOccasion.campout);
+    return (
+      tents: [for (final tent in scene.campoutTents) tent.at.dx],
+      trees: [
+        for (final tree in scene.leafyTrees) tree.dx,
+        // The big pines at the edges, on wide screens.
+        if (!scene.narrow)
+          for (final x in const [0.015, 0.045, 0.97, 0.995]) size.width * x,
+      ],
+      // A small dome tent is 66 * k either side; a tree crown about 24 * k.
+      halfWidth: 66 * scene.k * 0.5 + 24 * scene.k * 0.75,
+    );
+  }
 
   // Colors.
   static const _canvas = Color(0xFF5E7A4A);
@@ -66,7 +98,13 @@ class CampsitePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final hour = hourOf();
     final t = timeOf();
-    final scene = _Scene(size, hour, t);
+    final scene = _Scene(
+      size,
+      hour,
+      t,
+      seasonOf?.call() ?? CampSeason.of(DateTime.now()),
+      occasionOf?.call() ?? CampOccasion.none,
+    );
     canvas.clipRect(Offset.zero & size);
 
     _sky(canvas, scene);
@@ -78,6 +116,7 @@ class CampsitePainter extends CustomPainter {
     _back(canvas, scene);
     _middle(canvas, scene);
     _front(canvas, scene);
+    _weather(canvas, scene);
     final warmth = CampsiteClock.warmth(hour);
     if (warmth > 0) {
       canvas.drawRect(
@@ -232,9 +271,31 @@ class CampsitePainter extends CustomPainter {
         ..close();
     }
 
+    final winter = s.season == CampSeason.winter;
+    final (hillFar, hillNear, grassFar, grassNear) = switch (s.season) {
+      CampSeason.spring => (
+        _hillFar,
+        const Color(0xFF66995F),
+        const Color(0xFF79B04E),
+        const Color(0xFF62993F),
+      ),
+      CampSeason.summer => (_hillFar, _hillNear, _grassFar, _grassNear),
+      CampSeason.fall => (
+        const Color(0xFF9AA37A),
+        const Color(0xFF8A9460),
+        const Color(0xFFA3A060),
+        const Color(0xFF8C8A4E),
+      ),
+      CampSeason.winter => (
+        const Color(0xFFC9D6DF),
+        const Color(0xFFDCE4EC),
+        const Color(0xFFF3F6FA),
+        const Color(0xFFE2E9F1),
+      ),
+    };
     canvas.drawPath(
       hill(s.horizon, 90 * s.k, 160, 0.5),
-      Paint()..color = _hillFar,
+      Paint()..color = hillFar,
     );
     // A far row of pines along the hills.
     final farPine = Paint()..color = _pineFar;
@@ -245,35 +306,55 @@ class CampsitePainter extends CustomPainter {
         Offset(x, s.horizon + 4 * s.k),
         s.k * (0.45 + 0.25 * jitter),
         farPine,
+        snow: winter,
       );
     }
     canvas.drawPath(
       hill(s.horizon + 22 * s.k, 40 * s.k, 120, 2.0),
-      Paint()..color = _hillNear,
+      Paint()..color = hillNear,
     );
+    // Leafy trees: blossoms in spring, green in summer, orange and red in
+    // fall, and bare in winter.
+    for (var i = 0; i < s.leafyTrees.length; i++) {
+      _leafyTree(canvas, s, s.leafyTrees[i], i);
+    }
 
-    // Grass, then the dirt of the campsite.
+    // Grass (or snow), then the dirt of the campsite.
     final ground = Rect.fromLTRB(0, s.horizon + 14 * s.k, w, h);
     canvas.drawRect(
       ground,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [_grassFar, _grassNear],
+          colors: [grassFar, grassNear],
         ).createShader(ground),
     );
-    final dirt = Paint()..color = _dirt.withValues(alpha: 0.75);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(w * 0.5, s.front + 4 * s.k),
-        width: w * 1.05,
-        height: (s.front - s.middle) * 1.6,
-      ),
-      dirt,
-    );
+    if (s.season == CampSeason.spring) {
+      // Wildflowers in the grass.
+      final flower = Paint();
+      for (var i = 0; i < 60; i++) {
+        final x = (math.sin(i * 91.7) * 0.5 + 0.5) * w;
+        final y =
+            s.horizon +
+            30 * s.k +
+            (math.sin(i * 47.3) * 0.5 + 0.5) * (h - s.horizon - 30 * s.k);
+        flower.color = const [
+          Color(0xFFFFFFFF),
+          Color(0xFFFFE066),
+          Color(0xFFF7A8C8),
+        ][i % 3];
+        canvas.drawCircle(Offset(x, y), 2.2 * s.k, flower);
+      }
+    }
+    final dirt = Paint()
+      ..color = (winter ? const Color(0xFFD3DCE6) : _dirt).withValues(
+        alpha: 0.75,
+      );
+    canvas.drawOval(s.clearing, dirt);
 
-    // Big pines at the edges.
+    // Big pines at the edges. Phones have no room for them.
+    if (s.narrow) return;
     final pine = Paint()..color = _pineGreen;
     for (final (x, k) in const [
       (0.015, 1.6),
@@ -282,11 +363,118 @@ class CampsitePainter extends CustomPainter {
       (0.995, 1.2),
       (0.42, 0.9),
     ]) {
-      _pine(canvas, Offset(w * x, s.back - 4 * s.k), s.k * k, pine);
+      _pine(
+        canvas,
+        Offset(w * x, s.back - 4 * s.k),
+        s.k * k,
+        pine,
+        snow: winter,
+      );
     }
   }
 
-  void _pine(Canvas canvas, Offset base, double k, Paint paint) {
+  void _leafyTree(Canvas canvas, _Scene s, Offset at, int i) {
+    final k = s.k * 0.75;
+    final trunk = Paint()
+      ..color = _woodDark
+      ..strokeWidth = 5 * k
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(at, at + Offset(0, -34 * k), trunk);
+    if (s.season == CampSeason.winter) {
+      // Bare branches, with a little snow.
+      final branch = Paint()
+        ..color = _woodDark
+        ..strokeWidth = 2.2 * k
+        ..strokeCap = StrokeCap.round;
+      for (final (dx, dy, ex, ey) in const [
+        (0.0, -20.0, -16.0, -40.0),
+        (0.0, -26.0, 15.0, -46.0),
+        (0.0, -34.0, -4.0, -56.0),
+        (-8.0, -30.0, -22.0, -34.0),
+        (7.0, -36.0, 22.0, -40.0),
+      ]) {
+        canvas.drawLine(
+          at + Offset(dx * k, dy * k),
+          at + Offset(ex * k, ey * k),
+          branch,
+        );
+      }
+      return;
+    }
+    final colors = switch (s.season) {
+      CampSeason.spring => const [Color(0xFF8FCB6A), Color(0xFF7DBE5B)],
+      CampSeason.summer => const [Color(0xFF4F8A3F), Color(0xFF437A35)],
+      _ => const [Color(0xFFE0702A), Color(0xFFC9442B), Color(0xFFE8B43A)],
+    };
+    final leaf = Paint()..color = colors[i % colors.length];
+    for (final (dx, dy, r) in const [
+      (0.0, -48.0, 18.0),
+      (-14.0, -38.0, 14.0),
+      (14.0, -38.0, 14.0),
+    ]) {
+      canvas.drawCircle(at + Offset(dx * k, dy * k), r * k, leaf);
+    }
+    if (s.season == CampSeason.spring) {
+      final blossom = Paint()..color = const Color(0xFFF7C6D9);
+      for (var j = 0; j < 7; j++) {
+        canvas.drawCircle(
+          at +
+              Offset(
+                math.sin(j * 2.4 + i) * 16 * k,
+                (-44 + math.cos(j * 1.7 + i) * 10) * k,
+              ),
+          2.2 * k,
+          blossom,
+        );
+      }
+    }
+  }
+
+  /// Snow falling in winter, leaves drifting down in fall.
+  void _weather(Canvas canvas, _Scene s) {
+    final w = s.size.width;
+    final h = s.size.height;
+    if (s.season == CampSeason.winter) {
+      final flake = Paint()..color = Colors.white.withValues(alpha: 0.9);
+      for (var i = 0; i < 80; i++) {
+        final speed = 0.05 + (math.sin(i * 7.1) * 0.5 + 0.5) * 0.05;
+        final y = ((s.t * speed + (math.sin(i * 3.3) * 0.5 + 0.5)) % 1) * h;
+        final x =
+            (math.sin(i * 12.9) * 0.5 + 0.5) * w +
+            math.sin(s.t * 0.8 + i) * 10 * s.k;
+        canvas.drawCircle(Offset(x, y), (1.2 + (i % 3) * 0.7) * s.k, flake);
+      }
+    } else if (s.season == CampSeason.fall) {
+      for (var i = 0; i < 16; i++) {
+        final speed = 0.04 + (math.sin(i * 5.7) * 0.5 + 0.5) * 0.03;
+        final p = (s.t * speed + (math.sin(i * 2.9) * 0.5 + 0.5)) % 1;
+        final x =
+            (math.sin(i * 17.3) * 0.5 + 0.5) * w +
+            math.sin(s.t * 1.3 + i) * 24 * s.k;
+        canvas.save();
+        canvas.translate(x, s.horizon * 0.5 + p * (h - s.horizon * 0.5));
+        canvas.rotate(s.t * 1.5 + i);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 7 * s.k, height: 4 * s.k),
+          Paint()
+            ..color = const [
+              Color(0xFFE0702A),
+              Color(0xFFC9442B),
+              Color(0xFFE8B43A),
+            ][i % 3],
+        );
+        canvas.restore();
+      }
+    }
+  }
+
+  void _pine(
+    Canvas canvas,
+    Offset base,
+    double k,
+    Paint paint, {
+    bool snow = false,
+  }) {
     canvas.drawRect(
       Rect.fromLTWH(base.dx - 3 * k, base.dy - 14 * k, 6 * k, 14 * k),
       Paint()..color = _woodDark,
@@ -302,6 +490,16 @@ class CampsitePainter extends CustomPainter {
           ..close(),
         paint,
       );
+      if (snow) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(base.dx - half * 0.45, bottom - 22 * k)
+            ..lineTo(base.dx, bottom - 40 * k)
+            ..lineTo(base.dx + half * 0.45, bottom - 22 * k)
+            ..close(),
+          Paint()..color = const Color(0xFFF7FAFD),
+        );
+      }
     }
   }
 
@@ -310,6 +508,15 @@ class CampsitePainter extends CustomPainter {
   /// The tents along the back of camp, the flagpole, and the adult leader
   /// walking around behind everything.
   void _back(Canvas canvas, _Scene s) {
+    // On a campout weekend, more tents fill the field behind camp.
+    if (s.occasion == CampOccasion.campout) {
+      for (final tent in s.campoutTents) {
+        _at(canvas, tent.at, tent.k, () {
+          _domeTent(canvas, tent.fly!);
+          if (s.season == CampSeason.winter) _snowOnTent(canvas, tent);
+        });
+      }
+    }
     for (final tent in s.tents) {
       _at(canvas, tent.at, tent.k, () {
         if (tent.fly == null) {
@@ -317,8 +524,10 @@ class CampsitePainter extends CustomPainter {
         } else {
           _domeTent(canvas, tent.fly!);
         }
+        if (s.season == CampSeason.winter) _snowOnTent(canvas, tent);
       });
     }
+    if (s.occasion == CampOccasion.courtOfHonor) _banner(canvas, s);
     _at(canvas, s.flagpole, s.k * 0.85, () {
       _flagpole(canvas, s);
       if (s.activity == CampActivity.sunrise ||
@@ -327,7 +536,149 @@ class CampsitePainter extends CustomPainter {
       }
     });
     // Late at night the leader is in their tent like everyone else.
-    if (s.activity != CampActivity.night) _leader(canvas, s);
+    if (s.activity != CampActivity.night && s.activity != CampActivity.quiet) {
+      _leader(canvas, s);
+    }
+  }
+
+  void _snowOnTent(Canvas canvas, _Tent tent) {
+    final snow = Paint()..color = const Color(0xFFF7FAFD);
+    if (tent.fly == null) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(-82, -73)
+          ..lineTo(0, -128)
+          ..lineTo(82, -73)
+          ..lineTo(70, -76)
+          ..lineTo(0, -119)
+          ..lineTo(-70, -76)
+          ..close(),
+        snow,
+      );
+    } else {
+      canvas.save();
+      canvas.clipPath(
+        Path()
+          ..moveTo(-66, 0)
+          ..cubicTo(-66, -78, 66, -78, 66, 0)
+          ..close(),
+      );
+      canvas.drawOval(const Rect.fromLTRB(-60, -78, 60, -46), snow);
+      canvas.restore();
+    }
+  }
+
+  /// A Court of Honor banner strung between two poles, with bunting.
+  void _banner(Canvas canvas, _Scene s) {
+    final (x0, x1, y) = s.banner;
+    final k = s.k;
+    final pole = Paint()
+      ..color = _woodDark
+      ..strokeWidth = 4 * k;
+    canvas.drawLine(Offset(x0, s.back), Offset(x0, y - 14 * k), pole);
+    canvas.drawLine(Offset(x1, s.back), Offset(x1, y - 14 * k), pole);
+    final rope = Paint()
+      ..color = const Color(0xFFE8DFC8)
+      ..strokeWidth = 1.2 * k;
+    canvas.drawLine(Offset(x0, y - 12 * k), Offset(x1, y - 12 * k), rope);
+    // Bunting: red, white and blue triangles.
+    final flags = ((x1 - x0) / (16 * k)).floor();
+    for (var i = 0; i < flags; i++) {
+      final fx = x0 + (i + 0.5) * (x1 - x0) / flags;
+      canvas.drawPath(
+        Path()
+          ..moveTo(fx - 5 * k, y - 12 * k)
+          ..lineTo(fx + 5 * k, y - 12 * k)
+          ..lineTo(fx, y - 2 * k)
+          ..close(),
+        Paint()
+          ..color = const [
+            Color(0xFFCE1126),
+            Color(0xFFFFFFFF),
+            Color(0xFF003F87),
+          ][i % 3],
+      );
+    }
+    final board = Rect.fromLTRB(x0 + 10 * k, y, x1 - 10 * k, y + 30 * k);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(board, Radius.circular(4 * k)),
+      Paint()..color = const Color(0xFF003366),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(board.deflate(2.5 * k), Radius.circular(3 * k)),
+      Paint()
+        ..color = const Color(0xFFFFCC00)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * k,
+    );
+    _text(canvas, 'COURT OF HONOR TONIGHT', board, Colors.white);
+  }
+
+  /// [text] centered in [box], as big as fits.
+  void _text(Canvas canvas, String text, Rect box, Color color) {
+    var size = box.height * 0.5;
+    late TextPainter painter;
+    for (var i = 0; i < 6; i++) {
+      painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: color,
+            fontSize: size,
+            fontWeight: FontWeight.bold,
+            letterSpacing: size * 0.08,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (painter.width <= box.width * 0.92) break;
+      size *= box.width * 0.9 / painter.width;
+    }
+    painter.paint(
+      canvas,
+      box.center - Offset(painter.width / 2, painter.height / 2),
+    );
+  }
+
+  /// A wooden sign for a day with no meeting.
+  void _noMeetingSign(Canvas canvas, _Scene s) {
+    final at = s.sign;
+    final k = s.k;
+    final post = Paint()
+      ..color = _woodDark
+      ..strokeWidth = 5 * k;
+    canvas.drawLine(
+      at + Offset(-30 * k, 0),
+      at + Offset(-30 * k, -58 * k),
+      post,
+    );
+    canvas.drawLine(at + Offset(30 * k, 0), at + Offset(30 * k, -58 * k), post);
+    final board = Rect.fromCenter(
+      center: at + Offset(0, -50 * k),
+      width: 96 * k,
+      height: 34 * k,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(board, Radius.circular(3 * k)),
+      Paint()..color = _wood,
+    );
+    _text(
+      canvas,
+      'NO MEETING',
+      board.topLeft & Size(board.width, board.height / 2 + 2 * k),
+      const Color(0xFF3A2A20),
+    );
+    _text(
+      canvas,
+      'TODAY',
+      Rect.fromLTRB(
+        board.left,
+        board.center.dy - 2 * k,
+        board.right,
+        board.bottom,
+      ),
+      const Color(0xFF3A2A20),
+    );
   }
 
   /// The adult leader, walking slowly around camp until bedtime. At the
@@ -420,28 +771,51 @@ class CampsitePainter extends CustomPainter {
 
   /// Scouts out and about in the middle of camp.
   void _middle(Canvas canvas, _Scene s) {
-    final w = s.size.width;
-    final y = s.middle;
     final k = s.k * 0.9;
     switch (s.activity) {
       case CampActivity.sunrise:
         // Scouts just coming out of their tents...
-        for (final (x, wall, delay, look, hat) in const [
-          (0.13, true, 0.0, 1, false),
-          (0.30, true, 3.0, 2, true),
-          (0.725, false, 5.5, 4, false),
+        for (final (tent, delay, look, hat) in const [
+          (0, 0.0, 1, false),
+          (1, 3.0, 2, true),
+          (2, 5.5, 4, false),
         ]) {
-          _comingOut(canvas, s, w * x, wall, s.t + delay, look, hat);
+          _comingOut(canvas, s, s.tents[tent], s.t + delay, look, hat);
         }
         // ...and one already up, pacing and yawning.
-        _walker(canvas, s, w * 0.8, y + 8 * s.k, k, 0, yawning: true);
+        final at = s.yawner;
+        _walker(
+          canvas,
+          s,
+          at.dx,
+          at.dy,
+          k,
+          0,
+          yawning: true,
+          range: s.narrow ? 40 : 70,
+        );
       case CampActivity.morning:
-        _walker(canvas, s, w * 0.21, s.back + 30 * s.k, k, 3);
-        _walker(canvas, s, w * 0.86, y + 22 * s.k, k, 4, range: 90, hat: true);
-        _bookwork(canvas, s, Offset(w * 0.7, y - 6 * s.k), k);
+        final (left, leftRange) = s.leftWalk;
+        final (right, rightRange) = s.rightWalk;
+        _walker(canvas, s, left.dx, left.dy, k, 3, range: leftRange);
+        _walker(
+          canvas,
+          s,
+          right.dx,
+          right.dy,
+          k,
+          4,
+          range: rightRange,
+          hat: true,
+        );
+        _bookwork(canvas, s, s.bench, k);
       case CampActivity.afternoon:
-        _walker(canvas, s, w * 0.21, s.back + 32 * s.k, k, 4);
-        _frisbee(canvas, s, w * 0.66, w * 0.88, y, k);
+        final (left, leftRange) = s.leftWalk;
+        _walker(canvas, s, left.dx, left.dy + 2 * s.k, k, 4, range: leftRange);
+        final (x0, x1) = s.frisbee;
+        _frisbee(canvas, s, x0, x1, s.middle, k);
+      case CampActivity.quiet:
+        _noMeetingSign(canvas, s);
       default:
         break;
     }
@@ -449,11 +823,34 @@ class CampsitePainter extends CustomPainter {
 
   /// The trailer, camp kitchen and fire pit at the front.
   void _front(Canvas canvas, _Scene s) {
-    final w = s.size.width;
-    _at(canvas, Offset(w * 0.08, s.front - 6 * s.k), s.k, () {
+    final snow = s.season == CampSeason.winter;
+    _at(canvas, s.trailer, s.k, () {
       _trailer(canvas, s);
+      if (snow) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(-92, -121, 94, -113),
+            const Radius.circular(4),
+          ),
+          Paint()..color = const Color(0xFFF7FAFD),
+        );
+      }
     });
-    _at(canvas, Offset(w * 0.27, s.front), s.k, () => _kitchen(canvas, s));
+    _at(canvas, s.kitchen, s.k, () {
+      _kitchen(canvas, s);
+      if (snow) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(-142, -114)
+            ..lineTo(0, -152)
+            ..lineTo(142, -114),
+          Paint()
+            ..color = const Color(0xFFF7FAFD)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4,
+        );
+      }
+    });
     _at(canvas, s.firePit, s.k, () => _firePit(canvas, s));
     _at(canvas, s.woodPile, s.k, () => _woodPile(canvas));
     if (s.activity == CampActivity.sunset) _stackingWood(canvas, s);
@@ -546,8 +943,7 @@ class CampsitePainter extends CustomPainter {
   void _comingOut(
     Canvas canvas,
     _Scene s,
-    double x,
-    bool wallTent,
+    _Tent tent,
     double t,
     int look,
     bool hat,
@@ -555,8 +951,9 @@ class CampsitePainter extends CustomPainter {
     const cycle = 10.0;
     final c = t % cycle;
     final k = s.k * 0.9;
-    final door = s.back - (wallTent ? 14 * 0.78 : 0) * s.k;
-    final out = s.back + 26 * s.k;
+    final x = tent.at.dx;
+    final door = tent.at.dy - (tent.fly == null ? 14 * tent.k : 0);
+    final out = tent.at.dy + 26 * s.k;
     final strideLength = _strideUnits * _personScale * k;
     double alpha = 1;
     Offset at;
@@ -774,9 +1171,10 @@ class CampsitePainter extends CustomPainter {
       Paint()..color = const Color(0xFFD9D9D9),
     );
     canvas.drawCircle(const Offset(0, -172), 4, Paint()..color = _flameYellow);
-    // Raised at sunrise, flown all day, lowered at sunset.
+    // Raised at sunrise, flown all day, lowered at sunset. Nobody raises it
+    // on a No Meeting day.
     final down = _flagDown(s.hour);
-    if (down == null) return;
+    if (down == null || s.activity == CampActivity.quiet) return;
     const width = 64.0;
     const height = 38.0;
     final top = -166.0 + down * 96;
@@ -1280,7 +1678,7 @@ class CampsitePainter extends CustomPainter {
     }
 
     if (s.activity.cooking) {
-      _at(canvas, Offset(s.size.width * 0.27, s.front), k, () {
+      _at(canvas, s.kitchen, k, () {
         // The stove's burner and rising steam.
         final blue = Paint()..color = const Color(0xCC4FA3FF);
         for (var i = 0; i < 3; i++) {
@@ -1938,48 +2336,142 @@ class CampsitePainter extends CustomPainter {
 
 enum _Pose { stand, stretch, cook, plate, carry, roast, sit }
 
-/// Where everything goes for one size of screen.
+/// Where everything goes for one size of screen. Phones get their own
+/// layout, with the camp spread over more rows so nothing overlaps.
 class _Scene {
-  _Scene(this.size, double hour, this.t)
+  _Scene(this.size, double hour, this.t, this.season, this.occasion)
     : hour = hour % 24,
-      activity = CampsiteClock.activityAt(hour),
+      activity = occasion == CampOccasion.noMeeting
+          ? CampActivity.quiet
+          : CampsiteClock.activityAt(hour),
       k = math.min(size.width / 1300, size.height / 760).clamp(0.5, 1.5);
 
   final Size size;
   final double hour;
   final double t;
+  final CampSeason season;
+  final CampOccasion occasion;
   final CampActivity activity;
 
   /// How big things are drawn.
   final double k;
 
-  double get horizon => size.height * 0.58;
-  double get back => horizon + size.height * 0.08;
-  double get front => math.min(size.height * 0.92, size.height - 16 * k);
-  double get middle => (back + front) / 2;
-  Offset get firePit => Offset(size.width * 0.75, front - 4 * k);
+  double get w => size.width;
+  double get h => size.height;
 
-  /// Phones: the wood pile goes above and to the left of the fire, where
-  /// there's room on a narrow screen.
-  bool get narrow => size.width < 600;
+  /// Phones and other narrow screens.
+  bool get narrow => w < 600;
 
+  double get horizon => h * (narrow ? 0.40 : 0.58);
+  double get back => narrow ? h * 0.48 : horizon + h * 0.08;
+  double get front => math.min(h * (narrow ? 0.93 : 0.92), h - 16 * k);
+  double get middle => narrow ? h * 0.62 : (back + front) / 2;
+
+  /// Phones only: a row between the middle and the front.
+  double get between => h * 0.77;
+
+  Offset get trailer =>
+      narrow ? Offset(w * 0.2, between) : Offset(w * 0.08, front - 6 * k);
+  Offset get kitchen => Offset(w * (narrow ? 0.3 : 0.27), front);
+  Offset get firePit => Offset(w * (narrow ? 0.76 : 0.75), front - 4 * k);
+
+  /// On phones the wood pile is above and to the left of the fire.
   Offset get woodPile => narrow
-      ? firePit + Offset(-95 * k, -70 * k)
-      : Offset(size.width * 0.75 + 205 * k, front - 14 * k);
+      ? Offset(w * 0.62, between)
+      : Offset(w * 0.75 + 205 * k, front - 14 * k);
 
-  Offset get flagpole => Offset(size.width * 0.655, back - 2 * k);
+  Offset get flagpole =>
+      narrow ? Offset(w * 0.5, middle) : Offset(w * 0.655, back - 2 * k);
+
+  /// The dirt clearing in the middle of camp.
+  Rect get clearing => narrow
+      ? Rect.fromCenter(
+          center: Offset(w * 0.5, (between + front) / 2 + 10 * k),
+          width: w * 1.3,
+          height: (front - between) * 2.4,
+        )
+      : Rect.fromCenter(
+          center: Offset(w * 0.5, front + 4 * k),
+          width: w * 1.05,
+          height: (front - middle) * 1.6,
+        );
 
   /// The five tents: two wall tents, two dome tents and one more wall tent.
-  List<_Tent> get tents {
-    final w = size.width;
+  List<_Tent> get tents => [
+    _Tent(Offset(w * (narrow ? 0.11 : 0.13), back), k * 0.78),
+    _Tent(Offset(w * (narrow ? 0.31 : 0.30), back), k * 0.78),
+    _Tent(
+      Offset(w * (narrow ? 0.52 : 0.725), back + 6 * k),
+      k * 0.8,
+      const Color(0xFFE5732E),
+    ),
+    _Tent(
+      Offset(w * (narrow ? 0.69 : 0.835), back + 4 * k),
+      k * 0.72,
+      const Color(0xFF2F6FB5),
+    ),
+    _Tent(Offset(w * (narrow ? 0.89 : 0.92), back), k * 0.74),
+  ];
+
+  /// Extra tents in the field behind camp on a campout weekend.
+  List<_Tent> get campoutTents {
+    final y = horizon + (back - horizon) * (narrow ? 0.5 : 0.55);
+    const colors = [
+      Color(0xFFE8B43A),
+      Color(0xFF3F8A4F),
+      Color(0xFFC9442B),
+      Color(0xFF6A4FA0),
+      Color(0xFF2F9A9A),
+    ];
+    final spots = narrow ? _campoutSpotsNarrow : _campoutSpotsWide;
     return [
-      _Tent(Offset(w * 0.13, back), k * 0.78),
-      _Tent(Offset(w * 0.30, back), k * 0.78),
-      _Tent(Offset(w * 0.725, back + 6 * k), k * 0.8, const Color(0xFFE5732E)),
-      _Tent(Offset(w * 0.835, back + 4 * k), k * 0.72, const Color(0xFF2F6FB5)),
-      _Tent(Offset(w * 0.92, back), k * 0.74),
+      for (var i = 0; i < spots.length; i++)
+        _Tent(Offset(w * spots[i], y), k * 0.5, colors[i]),
     ];
   }
+
+  // Campout tents go in the gaps between the camp's own tents, so they can
+  // be seen, and clear of the big pines at the edges. A leafy tree in one of
+  // these gaps steps aside (see [leafyTrees]).
+  static const _campoutSpotsWide = [0.215, 0.64, 0.78];
+  static const _campoutSpotsNarrow = [0.21, 0.43, 0.61, 0.78];
+
+  /// Leafy trees along the far hills. On a campout, any tree that would
+  /// touch a tent is left out, so no tent is ever in a tree.
+  List<Offset> get leafyTrees {
+    final y = horizon + (narrow ? 12 : 20) * k;
+    final spots = narrow
+        ? const [0.08, 0.4, 0.66, 0.94]
+        : const [0.06, 0.19, 0.36, 0.47, 0.6, 0.79, 0.9];
+    final tents = occasion == CampOccasion.campout
+        ? [for (final tent in campoutTents) tent.at.dx]
+        : const <double>[];
+    return [
+      for (final x in spots)
+        if (tents.every((tent) => (tent - w * x).abs() > 60 * k))
+          Offset(w * x, y),
+    ];
+  }
+
+  // Where people do things in the middle of camp: a spot, and how far
+  // either side of it they walk.
+  (Offset, double) get leftWalk => narrow
+      ? (Offset(w * 0.2, middle), 40)
+      : (Offset(w * 0.21, back + 30 * k), 70);
+  (Offset, double) get rightWalk => narrow
+      ? (Offset(w * 0.75, h * 0.70), 40)
+      : (Offset(w * 0.86, middle + 22 * k), 90);
+  Offset get yawner => Offset(w * 0.8, middle + 8 * k);
+  Offset get bench => Offset(w * (narrow ? 0.82 : 0.7), middle - 6 * k);
+  (double, double) get frisbee =>
+      narrow ? (w * 0.64, w * 0.93) : (w * 0.66, w * 0.88);
+  Offset get sign =>
+      narrow ? Offset(w * 0.2, middle) : Offset(w * 0.21, back + 40 * k);
+
+  /// The Court of Honor banner: left end, right end and height.
+  (double, double, double) get banner => narrow
+      ? (w * 0.06, w * 0.94, horizon - 10 * k)
+      : (w * 0.63, w * 0.97, back - 118 * k);
 }
 
 /// A tent: where it stands, its size, and its rain fly color for a dome

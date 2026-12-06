@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/badge_planner_service.dart';
+import '../services/counselor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/logo_title.dart';
 
@@ -16,6 +17,7 @@ class BadgePlannerScreen extends StatefulWidget {
 class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
   final TextEditingController _badges = TextEditingController();
   List<BadgeNeed> _plan = const [];
+  List<Counselor> _counselors = const [];
   bool _loading = true;
   Object? _error;
 
@@ -41,9 +43,11 @@ class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
       final plan = await BadgePlannerService.plan(
         BadgePlannerService.parseList(_badges.text),
       );
+      final counselors = await CounselorService.load();
       if (!mounted) return;
       setState(() {
         _plan = plan;
+        _counselors = counselors;
         _error = null;
         _loading = false;
       });
@@ -71,7 +75,19 @@ class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: LogoTitle('Merit Badge Planner')),
+      appBar: AppBar(
+        title: LogoTitle('Merit Badge Planner'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.contact_phone_outlined),
+            tooltip: 'Merit badge counselors',
+            onPressed: () async {
+              await Navigator.pushNamed(context, '/counselors');
+              _refresh();
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(8),
         children: [
@@ -162,6 +178,7 @@ class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
   }
 
   Widget _buildNeed(BadgeNeed need) {
+    final counselors = CounselorService.forBadge(_counselors, need.badge);
     return Card(
       child: ExpansionTile(
         leading: Icon(
@@ -176,9 +193,26 @@ class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
             '${need.needIt.length} still need it',
             if (need.started.isNotEmpty) '${need.started.length} started',
             if (need.eagleRequired) 'Eagle-required',
+            counselors.isEmpty
+                ? 'No counselor listed'
+                : 'Counselor: ${counselors.map((c) => c.name).join(', ')}',
           ].join(' • '),
         ),
         children: [
+          for (final counselor in counselors)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.contact_phone_outlined),
+              title: Text('Counselor: ${counselor.name}'),
+              subtitle: counselor.phone.isEmpty && counselor.email.isEmpty
+                  ? null
+                  : Text(
+                      [
+                        counselor.phone,
+                        counselor.email,
+                      ].where((part) => part.isNotEmpty).join(' • '),
+                    ),
+            ),
           for (final name in need.needIt)
             ListTile(
               dense: true,

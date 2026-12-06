@@ -23,6 +23,15 @@ class AttendanceService {
     return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
   }
 
+  /// Who was recorded at every event with attendance saved, by event id.
+  static Future<Map<String, Set<String>>> loadAll() async => {
+    for (final entry in (await _all()).entries)
+      if (entry.value is Map)
+        entry.key: (((entry.value as Map)['scouts'] as List?) ?? const [])
+            .map((name) => name.toString())
+            .toSet(),
+  };
+
   /// The scouts recorded at [groupId], and the service hours entered for it.
   static Future<({Set<String> scouts, String hours})> load(
     String groupId,

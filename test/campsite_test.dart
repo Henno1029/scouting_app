@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:scouting_app/models/event.dart';
 import 'package:scouting_app/widgets/campsite/campsite_background.dart';
 import 'package:scouting_app/widgets/campsite/campsite_clock.dart';
+import 'package:scouting_app/widgets/campsite/campsite_painter.dart';
 
 void main() {
   tearDown(CampsiteClock.reset);
@@ -94,6 +96,140 @@ void main() {
     expect(lit(3), 0);
   });
 
+  test('campout tents are never in a tree', () {
+    for (final size in const [
+      Size(1300, 760),
+      Size(1920, 1080),
+      Size(1024, 768),
+      Size(800, 900),
+      Size(400, 860),
+      Size(360, 740),
+    ]) {
+      final layout = CampsitePainter.campoutLayout(size);
+      expect(layout.tents, isNotEmpty);
+      for (final tent in layout.tents) {
+        for (final tree in layout.trees) {
+          expect((tent - tree).abs(), greaterThan(layout.halfWidth),
+              reason: 'tent at $tent, tree at $tree, screen $size');
+        }
+      }
+    }
+  });
+
+  test("seasons start at that year's real equinoxes and solstices", () {
+    // Published times (UTC) from the US Naval Observatory.
+    final published = {
+      2024: ['2024-03-20 03:06', '2024-06-20 20:51', '2024-09-22 12:44', '2024-12-21 09:20'],
+      2025: ['2025-03-20 09:01', '2025-06-21 02:42', '2025-09-22 18:19', '2025-12-21 15:03'],
+      2026: ['2026-03-20 14:46', '2026-06-21 08:24', '2026-09-23 00:05', '2026-12-21 20:50'],
+    };
+    for (final MapEntry(key: year, value: times) in published.entries) {
+      final dates = SeasonDates.of(year);
+      final worked = [dates.spring, dates.summer, dates.fall, dates.winter];
+      for (var i = 0; i < 4; i++) {
+        final expected = DateTime.parse('${times[i]}Z');
+        expect(
+          worked[i].difference(expected).inSeconds.abs(),
+          lessThan(3 * 60),
+          reason: '$year season ${i + 1}: ${worked[i]} vs $expected',
+        );
+      }
+    }
+  });
+
+  test('the season comes from the date', () {
+    DateTime utc(int y, int m, int d, [int h = 0, int min = 0]) =>
+        DateTime.utc(y, m, d, h, min);
+    // 2026: spring Mar 20 14:46, summer Jun 21 08:24, fall Sep 23 00:05,
+    // winter Dec 21 20:50 (UTC).
+    expect(CampSeason.of(utc(2026, 1, 15)), CampSeason.winter);
+    expect(CampSeason.of(utc(2026, 3, 20, 14, 40)), CampSeason.winter);
+    expect(CampSeason.of(utc(2026, 3, 20, 14, 50)), CampSeason.spring);
+    expect(CampSeason.of(utc(2026, 6, 21, 8)), CampSeason.spring);
+    expect(CampSeason.of(utc(2026, 6, 21, 9)), CampSeason.summer);
+    expect(CampSeason.of(utc(2026, 9, 22, 23)), CampSeason.summer);
+    expect(CampSeason.of(utc(2026, 9, 23, 1)), CampSeason.fall);
+    expect(CampSeason.of(utc(2026, 12, 5)), CampSeason.fall);
+    expect(CampSeason.of(utc(2026, 12, 21, 21)), CampSeason.winter);
+    expect(CampSeason.of(utc(2027, 3, 1)), CampSeason.winter);
+  });
+
+  test("today's calendar changes the campsite", () {
+    final today = DateTime(2027, 4, 10, 15);
+    Event on(String title, DateTime date, {String type = ''}) =>
+        Event(id: '$title$date', title: title, date: date, type: type);
+
+    expect(CampOccasion.today([], today), CampOccasion.none);
+    expect(
+      CampOccasion.today([on('Troop meeting', today, type: 'Meeting')], today),
+      CampOccasion.none,
+    );
+    expect(
+      CampOccasion.today([
+        on('Spring Campout', DateTime(2027, 4, 9), type: 'Campout'),
+        on('Spring Campout', DateTime(2027, 4, 10), type: 'Campout'),
+        on('Spring Campout', DateTime(2027, 4, 11), type: 'Campout'),
+      ], today),
+      CampOccasion.campout,
+      reason: 'the middle day of a campout',
+    );
+    expect(
+      CampOccasion.today([on('Court of Honor', today)], today),
+      CampOccasion.courtOfHonor,
+      reason: 'found from the title alone',
+    );
+    expect(
+      CampOccasion.today([
+        on('Court of Honor', today),
+        on('No meeting - school break', today),
+      ], today),
+      CampOccasion.noMeeting,
+      reason: 'No Meeting wins',
+    );
+    expect(
+      CampOccasion.today([on('Campout', DateTime(2027, 4, 12))], today),
+      CampOccasion.none,
+      reason: 'not today',
+    );
+  });
+
+  testWidgets('every season and calendar day draws, wide and on a phone',
+      (tester) async {
+    for (final size in const [Size(1300, 760), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      for (final season in CampSeason.values) {
+        for (final occasion in CampOccasion.values) {
+          for (final hour in const [6.5, 7.5, 15.0, 19.5, 21.0, 22.5]) {
+            CampsiteClock.seasonOverride.value = season;
+            CampsiteClock.occasionOverride.value = occasion;
+            CampsiteClock.setHour(hour);
+            await tester.pumpWidget(const MaterialApp(
+              home: CampsiteBackground(child: SizedBox()),
+            ));
+            expect(tester.takeException(), isNull,
+                reason: '$season $occasion $hour at $size');
+          }
+        }
+      }
+    }
+    tester.view.reset();
+  });
+
+  testWidgets('"Reduce motion" holds the campsite still', (tester) async {
+    CampsiteBackground.animate = true;
+    addTearDown(() => CampsiteBackground.animate = false);
+    await tester.pumpWidget(const MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: CampsiteBackground(child: SizedBox()),
+      ),
+    ));
+    // With the animation running this would never settle.
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   test('times read like a clock', () {
     expect(CampsiteClock.format(0), '12:00 AM');
     expect(CampsiteClock.format(7.5), '7:30 AM');
@@ -123,11 +259,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: CampsiteBackground(child: SizedBox())),
     ));
-    expect(find.bySemanticsLabel(RegExp('Campsite at bonfire')),
+    expect(find.bySemanticsLabel(RegExp('Campsite in .*, bonfire')),
         findsOneWidget);
     CampsiteClock.setHour(7.25);
     await tester.pump();
-    expect(find.bySemanticsLabel(RegExp('Campsite at breakfast')),
+    expect(find.bySemanticsLabel(RegExp('Campsite in .*, breakfast')),
         findsOneWidget);
     semantics.dispose();
   });
@@ -173,7 +309,8 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(CampsiteClock.hour, closeTo(7.5 + 1, 0.05),
         reason: '5 seconds is an hour when a day takes 2 minutes');
-    await tester.tap(find.text('Back to real time'));
+    await tester.ensureVisible(find.text('Back to real time and calendar'));
+    await tester.tap(find.text('Back to real time and calendar'));
     await tester.pump();
     expect(CampsiteClock.override.value, isNull);
     expect(CampsiteClock.fastForward.value, isFalse);

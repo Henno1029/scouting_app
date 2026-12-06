@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Color, lerpDouble;
 
 import 'package:flutter/foundation.dart';
+
+import '../../models/event.dart';
+import '../../models/event_group.dart';
+import '../../services/ollama_classifier.dart';
 
 /// What's happening at camp at a given time of day.
 enum CampActivity {
@@ -19,7 +24,11 @@ enum CampActivity {
   bonfire(
     'Bonfire',
     'The bonfire is going and Scouts are roasting marshmallows.',
-  );
+  ),
+
+  /// A No Meeting day: nobody at camp. The clock never gives this; the
+  /// calendar does.
+  quiet('No meeting', 'There is no meeting today, so camp is empty.');
 
   const CampActivity(this.label, this.description);
 
@@ -27,6 +36,184 @@ enum CampActivity {
   final String description;
 
   bool get cooking => this == breakfast || this == lunch || this == dinner;
+}
+
+/// The time of year, which changes the ground, trees and weather.
+enum CampSeason {
+  spring('Spring'),
+  summer('Summer'),
+  fall('Fall'),
+  winter('Winter');
+
+  const CampSeason(this.label);
+
+  final String label;
+
+  /// The season at [date] (northern hemisphere): spring from the March
+  /// equinox, summer from the June solstice, fall from the September
+  /// equinox and winter from the December solstice, at the exact moment
+  /// for that year.
+  static CampSeason of(DateTime date) {
+    final starts = SeasonDates.of(date.year);
+    final at = date.toUtc();
+    if (at.isBefore(starts.spring)) return winter;
+    if (at.isBefore(starts.summer)) return spring;
+    if (at.isBefore(starts.fall)) return summer;
+    if (at.isBefore(starts.winter)) return fall;
+    return winter;
+  }
+}
+
+/// When each season starts in one year: the equinoxes and solstices, in UTC.
+///
+/// Worked out with Jean Meeus's formulas (Astronomical Algorithms, chapter
+/// 27), which are good to about a minute for years 1951 to 2050 and within a
+/// few minutes for centuries either side. Nothing is looked up online.
+class SeasonDates {
+  const SeasonDates({
+    required this.spring,
+    required this.summer,
+    required this.fall,
+    required this.winter,
+  });
+
+  /// The March equinox.
+  final DateTime spring;
+
+  /// The June solstice.
+  final DateTime summer;
+
+  /// The September equinox.
+  final DateTime fall;
+
+  /// The December solstice.
+  final DateTime winter;
+
+  static final Map<int, SeasonDates> _cache = {};
+
+  static SeasonDates of(int year) => _cache.putIfAbsent(
+    year,
+    () => SeasonDates(
+      spring: _moment(year, 0),
+      summer: _moment(year, 1),
+      fall: _moment(year, 2),
+      winter: _moment(year, 3),
+    ),
+  );
+
+  /// The start of [season] in [year], in UTC.
+  DateTime start(CampSeason season) => switch (season) {
+    CampSeason.spring => spring,
+    CampSeason.summer => summer,
+    CampSeason.fall => fall,
+    CampSeason.winter => winter,
+  };
+
+  // Mean equinox and solstice dates (Meeus table 27.B, years 1000 to 3000),
+  // as Julian days: a constant and powers of (year - 2000) / 1000.
+  static const _mean = [
+    [2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057],
+    [2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030],
+    [2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078],
+    [2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032],
+  ];
+
+  // Periodic terms (Meeus table 27.C): A, B (degrees), C (degrees/century).
+  static const _terms = [
+    [485, 324.96, 1934.136],
+    [203, 337.23, 32964.467],
+    [199, 342.08, 20.186],
+    [182, 27.85, 445267.112],
+    [156, 73.14, 45036.886],
+    [136, 171.52, 22518.443],
+    [77, 222.54, 65928.934],
+    [74, 296.72, 3034.906],
+    [70, 243.58, 9037.513],
+    [58, 119.81, 33718.147],
+    [52, 297.17, 150.678],
+    [50, 21.02, 2281.226],
+    [45, 247.54, 29929.562],
+    [44, 325.15, 31555.956],
+    [29, 60.93, 4443.417],
+    [18, 155.12, 67555.328],
+    [17, 288.79, 4562.452],
+    [16, 198.04, 62894.029],
+    [14, 199.76, 31436.921],
+    [12, 95.39, 14577.848],
+    [12, 287.11, 31931.756],
+    [12, 320.81, 34777.259],
+    [9, 227.73, 1222.114],
+    [8, 15.45, 16859.074],
+  ];
+
+  static double _cos(double degrees) => math.cos(degrees * math.pi / 180);
+
+  /// Equinox or solstice [which] (0 March, 1 June, 2 September, 3 December).
+  static DateTime _moment(int year, int which) {
+    final y = (year - 2000) / 1000;
+    final m = _mean[which];
+    final mean = m[0] + y * (m[1] + y * (m[2] + y * (m[3] + y * m[4])));
+    final t = (mean - 2451545.0) / 36525;
+    final w = 35999.373 * t - 2.47;
+    final lambda = 1 + 0.0334 * _cos(w) + 0.0007 * _cos(2 * w);
+    var sum = 0.0;
+    for (final term in _terms) {
+      sum += term[0] * _cos(term[1] + term[2] * t);
+    }
+    final julianDay = mean + 0.00001 * sum / lambda;
+    // Julian day 2440587.5 is 1970-01-01 00:00 UTC. The about one minute
+    // between dynamical time and UTC doesn't matter here.
+    final milliseconds = ((julianDay - 2440587.5) * Duration.millisecondsPerDay)
+        .round();
+    return DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
+  }
+}
+
+/// Something on the troop calendar today that changes the campsite.
+enum CampOccasion {
+  none('Normal day'),
+  campout('Campout'),
+  courtOfHonor('Court of Honor'),
+  noMeeting('No Meeting');
+
+  const CampOccasion(this.label);
+
+  final String label;
+
+  /// What today's calendar means for the campsite. A No Meeting day wins
+  /// over everything, then a Court of Honor, then a campout (any campout
+  /// that includes today, or any event running over several days).
+  static CampOccasion today(List<Event> events, DateTime now) {
+    final day = DateTime.utc(now.year, now.month, now.day);
+    bool covers(EventGroup group) {
+      final start = DateTime.utc(
+        group.start.year,
+        group.start.month,
+        group.start.day,
+      );
+      final end = DateTime.utc(group.end.year, group.end.month, group.end.day);
+      return !day.isBefore(start) && !day.isAfter(end);
+    }
+
+    String kind(Event event) => ProgramTypeClassifier.classify(
+      event.title,
+      event.type,
+    ).toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+
+    var found = none;
+    for (final group in EventGroup.combine(events)) {
+      if (!covers(group)) continue;
+      final type = kind(group.first);
+      if (type == 'nomeeting') return noMeeting;
+      if (type == 'courtofhonor') {
+        found = courtOfHonor;
+      } else if (found == none &&
+          (type == 'campout' || type == 'camping' || group.isMultiDay)) {
+        found = campout;
+      }
+    }
+    return found;
+  }
 }
 
 /// The campsite's clock: the device's time, unless the debug tools have
@@ -41,6 +228,30 @@ class CampsiteClock {
   /// A time chosen with the debug tools, in hours (0 to 24). Null means the
   /// real time.
   static final ValueNotifier<double?> override = ValueNotifier(_fromAddress());
+
+  /// A season chosen with the debug tools. Null means today's date.
+  static final ValueNotifier<CampSeason?> seasonOverride = ValueNotifier(
+    _enumFromAddress('camp_season', CampSeason.values),
+  );
+
+  /// A calendar day chosen with the debug tools. Null means the calendar.
+  static final ValueNotifier<CampOccasion?> occasionOverride = ValueNotifier(
+    _enumFromAddress('camp_day', CampOccasion.values),
+  );
+
+  static CampSeason get season =>
+      seasonOverride.value ?? CampSeason.of(DateTime.now());
+
+  /// `?camp_season=winter` or `?camp_day=campout` in the address, for trying
+  /// them out. Only while the debug tools are on.
+  static T? _enumFromAddress<T extends Enum>(String name, List<T> values) {
+    if (!debugTools) return null;
+    final wanted = Uri.base.queryParameters[name]?.toLowerCase();
+    for (final value in values) {
+      if (value.name.toLowerCase() == wanted) return value;
+    }
+    return null;
+  }
 
   /// Whether the debug tools are running the day fast.
   static final ValueNotifier<bool> fastForward = ValueNotifier(false);
@@ -81,10 +292,12 @@ class CampsiteClock {
     });
   }
 
-  /// Back to the real time.
+  /// Back to the real time, date and calendar.
   static void reset() {
     setFastForward(false);
     override.value = null;
+    seasonOverride.value = null;
+    occasionOverride.value = null;
   }
 
   /// What's happening at [hour]. Each meal lasts exactly one hour.

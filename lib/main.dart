@@ -11,6 +11,7 @@ import 'screens/ask_screen.dart';
 import 'screens/badge_planner_screen.dart';
 import 'screens/branding_screen.dart';
 import 'screens/calculation_screen.dart';
+import 'screens/counselors_screen.dart';
 import 'screens/event_detail_screen.dart';
 import 'screens/event_list_screen.dart';
 import 'screens/home_screen.dart';
@@ -19,6 +20,7 @@ import 'screens/members_screen.dart';
 import 'screens/newsletter_screen.dart';
 import 'screens/scout_detail_screen.dart';
 import 'screens/scout_list_screen.dart';
+import 'screens/take_attendance_screen.dart';
 import 'screens/troop_gate.dart';
 import 'screens/users_screen.dart';
 import 'services/cloud/cloud_session.dart';
@@ -77,6 +79,8 @@ class TroopApp extends StatelessWidget {
         "/newsletter": (context) => const NewsletterScreen(),
         "/users": (context) => const UsersScreen(),
         "/calculation": (context) => const CalculationScreen(),
+        "/attendance": (context) => const TakeAttendanceScreen(),
+        "/counselors": (context) => const CounselorsScreen(),
         "/branding": (context) => BrandingScreen(),
         "/import": (context) => ImportScreen(),
       },

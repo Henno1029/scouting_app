@@ -18,6 +18,7 @@ import '../services/requirement_calculator.dart';
 import '../services/scout_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/event_edit_dialog.dart';
+import '../widgets/event_paperwork_card.dart';
 import 'duty_roster_screen.dart';
 import '../widgets/load_error.dart';
 import '../widgets/logo_title.dart';
@@ -164,6 +165,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               children: [
                 _buildInfoCard(),
                 _buildAttendanceCard(canEdit),
+                EventPaperworkCard(
+                  eventId: _group.id,
+                  scouts: [for (final scout in _scouts) scout.name],
+                  going: _present,
+                  canEdit: canEdit,
+                ),
                 _buildShareCard(),
                 _buildRequirementsCard(),
               ],

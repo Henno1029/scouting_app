@@ -32,18 +32,20 @@ class BadgeNeed {
 class BadgePlannerService {
   static const String _listKey = 'badge_planner_list';
 
-  static String _normalize(String value) => value
+  /// A badge name with case, punctuation and "merit badge" taken out, for
+  /// matching names typed different ways.
+  static String normalize(String value) => value
       .toLowerCase()
       .replaceAll(RegExp(r'\bmb\b|merit badge(s)?'), '')
       .replaceAll(RegExp(r'[^a-z]'), '');
 
   static final Set<String> _eagleRequired = {
     for (final slot in eagleRequiredBadges)
-      for (final badge in slot) _normalize(badge),
+      for (final badge in slot) normalize(badge),
   };
 
   static bool isEagleRequired(String badge) =>
-      _eagleRequired.contains(_normalize(badge));
+      _eagleRequired.contains(normalize(badge));
 
   /// Every Eagle-required badge name, for quick adding.
   static List<String> get eagleRequiredNames => [
@@ -55,7 +57,7 @@ class BadgePlannerService {
     final seen = <String>{};
     return [
       for (final part in text.split(RegExp(r'[\n,]')))
-        if (part.trim().isNotEmpty && seen.add(_normalize(part))) part.trim(),
+        if (part.trim().isNotEmpty && seen.add(normalize(part))) part.trim(),
     ];
   }
 
@@ -83,13 +85,13 @@ class BadgePlannerService {
       final memberId = scout['memberId'] ?? '';
       earnedBy[name] = {
         for (final entry in index.advancements(name, memberId: memberId))
-          if (entry.isMeritBadge) _normalize(entry.displayTitle),
+          if (entry.isMeritBadge) normalize(entry.displayTitle),
       };
       startedBy[name] = {
         for (final entry in index.requirements(name, memberId: memberId))
           if (entry.type.toLowerCase().contains('merit badge') &&
               entry.date.isNotEmpty)
-            _normalize(entry.type),
+            normalize(entry.type),
       };
     }
     names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
@@ -97,7 +99,7 @@ class BadgePlannerService {
     final result = [
       for (final badge in badges)
         () {
-          final key = _normalize(badge);
+          final key = normalize(badge);
           final earned = [
             for (final name in names)
               if (earnedBy[name]!.contains(key)) name,

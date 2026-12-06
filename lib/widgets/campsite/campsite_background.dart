@@ -4,7 +4,10 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../services/cloud/cloud_session.dart';
+import '../../services/event_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/reduced_motion.dart';
 import 'campsite_clock.dart';
 import 'campsite_painter.dart';
 
@@ -51,6 +54,50 @@ class CampsiteBackground extends StatefulWidget {
   /// finish settling.
   static bool animate = true;
 
+  /// What today's troop calendar means for the campsite, shared by every
+  /// copy of the background.
+  static final ValueNotifier<CampOccasion> calendarToday = ValueNotifier(
+    CampOccasion.none,
+  );
+  static bool _followingTroop = false;
+
+  /// Reads today's events again, after the calendar or the date changes.
+  static Future<void> refreshCalendar() async {
+    if (!_followingTroop) {
+      _followingTroop = true;
+      // Another leader's change can add or move today's event.
+      CloudSession.instance.dataChanged.addListener(refreshCalendar);
+    }
+    try {
+      calendarToday.value = CampOccasion.today(
+        await EventService.load(),
+        DateTime.now(),
+      );
+    } catch (_) {
+      // The campsite just shows a normal day.
+    }
+  }
+
+  /// The occasion being shown: the debug choice, or today's calendar.
+  static CampOccasion get occasion =>
+      CampsiteClock.occasionOverride.value ?? calendarToday.value;
+
+  /// What the campsite shows, for screen readers.
+  static String describe() {
+    final hour = CampsiteClock.hour;
+    final occasion = CampsiteBackground.occasion;
+    final activity = occasion == CampOccasion.noMeeting
+        ? CampActivity.quiet
+        : CampsiteClock.activityAt(hour);
+    final extra = switch (occasion) {
+      CampOccasion.campout => ' It is a campout, so extra tents are up.',
+      CampOccasion.courtOfHonor => ' A banner says Court of Honor tonight.',
+      _ => '',
+    };
+    return 'Campsite in ${CampsiteClock.season.label.toLowerCase()}, '
+        '${activity.label.toLowerCase()}. ${activity.description}$extra';
+  }
+
   @override
   State<CampsiteBackground> createState() => _CampsiteBackgroundState();
 }
@@ -61,20 +108,40 @@ class _CampsiteBackgroundState extends State<CampsiteBackground>
   final ValueNotifier<int> _minute = ValueNotifier(0);
   Ticker? _ticker;
   Timer? _clock;
+  int _day = DateTime.now().day;
 
   @override
   void initState() {
     super.initState();
-    if (CampsiteBackground.animate && !widget.faint) {
-      _ticker = createTicker((elapsed) {
-        _seconds.value = elapsed.inMicroseconds / 1e6;
-      })..start();
+    CampsiteBackground.refreshCalendar();
+    // Follow the clock even when nothing is moving, and notice a new day.
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      _minute.value++;
+      final today = DateTime.now().day;
+      if (today != _day) {
+        _day = today;
+        CampsiteBackground.refreshCalendar();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Hold still for "Reduce motion", on the faint copies, and in tests.
+    final still =
+        !CampsiteBackground.animate ||
+        widget.faint ||
+        (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+        browserPrefersReducedMotion();
+    if (still) {
+      _ticker?.stop();
+      _seconds.value = 0;
     } else {
-      // Without animation, still follow the clock.
-      _clock = Timer.periodic(
-        const Duration(seconds: 30),
-        (_) => _minute.value++,
-      );
+      _ticker ??= createTicker((elapsed) {
+        _seconds.value = elapsed.inMicroseconds / 1e6;
+      });
+      if (!_ticker!.isActive) _ticker!.start();
     }
   }
 
@@ -86,6 +153,15 @@ class _CampsiteBackgroundState extends State<CampsiteBackground>
     _minute.dispose();
     super.dispose();
   }
+
+  /// Everything that changes the picture apart from the animation.
+  late final Listenable _changes = Listenable.merge([
+    _minute,
+    CampsiteClock.override,
+    CampsiteClock.seasonOverride,
+    CampsiteClock.occasionOverride,
+    CampsiteBackground.calendarToday,
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +176,9 @@ class _CampsiteBackgroundState extends State<CampsiteBackground>
                 painter: CampsitePainter(
                   hourOf: () => CampsiteClock.hour,
                   timeOf: () => 0,
-                  repaint: Listenable.merge([_minute, CampsiteClock.override]),
+                  seasonOf: () => CampsiteClock.season,
+                  occasionOf: () => CampsiteBackground.occasion,
+                  repaint: _changes,
                 ),
               ),
             ),
@@ -117,29 +195,22 @@ class _CampsiteBackgroundState extends State<CampsiteBackground>
     return Stack(
       fit: StackFit.expand,
       children: [
-        ValueListenableBuilder<double?>(
-          valueListenable: CampsiteClock.override,
-          builder: (context, _, _) {
-            final activity = CampsiteClock.activityAt(CampsiteClock.hour);
-            return Semantics(
-              label:
-                  'Campsite at ${activity.label.toLowerCase()}. '
-                  '${activity.description}',
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: CampsitePainter(
-                    hourOf: () => CampsiteClock.hour,
-                    timeOf: () => _seconds.value,
-                    repaint: Listenable.merge([
-                      _seconds,
-                      _minute,
-                      CampsiteClock.override,
-                    ]),
-                  ),
+        ListenableBuilder(
+          listenable: _changes,
+          builder: (context, _) => Semantics(
+            label: CampsiteBackground.describe(),
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: CampsitePainter(
+                  hourOf: () => CampsiteClock.hour,
+                  timeOf: () => _seconds.value,
+                  seasonOf: () => CampsiteClock.season,
+                  occasionOf: () => CampsiteBackground.occasion,
+                  repaint: Listenable.merge([_seconds, _changes]),
                 ),
               ),
-            );
-          },
+            ),
+          ),
         ),
         widget.child,
         if (CampsiteClock.debugTools)
@@ -189,9 +260,15 @@ class CampsiteDebugPanel extends StatelessWidget {
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        child: ValueListenableBuilder<double?>(
-          valueListenable: CampsiteClock.override,
-          builder: (context, override, _) {
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            CampsiteClock.override,
+            CampsiteClock.seasonOverride,
+            CampsiteClock.occasionOverride,
+            CampsiteBackground.calendarToday,
+          ]),
+          builder: (context, _) {
+            final override = CampsiteClock.override.value;
             final hour = CampsiteClock.hour;
             final activity = CampsiteClock.activityAt(hour);
             return Column(
@@ -248,10 +325,77 @@ class CampsiteDebugPanel extends StatelessWidget {
                     onChanged: CampsiteClock.setFastForward,
                   ),
                 ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Season',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  _seasonStarts(DateTime.now().year),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: Text(
+                        'Today '
+                        '(${CampSeason.of(DateTime.now()).label})',
+                      ),
+                      selected: CampsiteClock.seasonOverride.value == null,
+                      onSelected: (_) =>
+                          CampsiteClock.seasonOverride.value = null,
+                    ),
+                    for (final season in CampSeason.values)
+                      ChoiceChip(
+                        label: Text(season.label),
+                        selected: CampsiteClock.seasonOverride.value == season,
+                        onSelected: (_) =>
+                            CampsiteClock.seasonOverride.value = season,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Calendar',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: Text(
+                        'From calendar '
+                        '(${CampsiteBackground.calendarToday.value.label})',
+                      ),
+                      selected: CampsiteClock.occasionOverride.value == null,
+                      onSelected: (_) =>
+                          CampsiteClock.occasionOverride.value = null,
+                    ),
+                    for (final occasion in CampOccasion.values)
+                      ChoiceChip(
+                        label: Text(occasion.label),
+                        selected:
+                            CampsiteClock.occasionOverride.value == occasion,
+                        onSelected: (_) =>
+                            CampsiteClock.occasionOverride.value = occasion,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: override == null ? null : CampsiteClock.reset,
+                  onPressed:
+                      override == null &&
+                          CampsiteClock.seasonOverride.value == null &&
+                          CampsiteClock.occasionOverride.value == null
+                      ? null
+                      : CampsiteClock.reset,
                   icon: const Icon(Icons.schedule),
-                  label: const Text('Back to real time'),
+                  label: const Text('Back to real time and calendar'),
                 ),
               ],
             );
@@ -260,6 +404,34 @@ class CampsiteDebugPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "This year: spring Mar 20, summer Jun 21, ...", in local time.
+String _seasonStarts(int year) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final dates = SeasonDates.of(year);
+  final parts = [
+    for (final season in CampSeason.values)
+      () {
+        final start = dates.start(season).toLocal();
+        return '${season.label.toLowerCase()} ${months[start.month - 1]} '
+            '${start.day}';
+      }(),
+  ];
+  return '$year: ${parts.join(', ')}';
 }
 
 /// A page transition that carries the faint campsite with the page.

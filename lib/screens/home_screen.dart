@@ -214,6 +214,11 @@ class _HomeScreenState extends State<HomeScreen> {
             () => _open('/eventList'),
           ),
           _Destination(
+            'Take Attendance',
+            Icons.how_to_reg_outlined,
+            () => _open('/attendance'),
+          ),
+          _Destination(
             'Monthly Email',
             Icons.mail_outline,
             () => _open('/newsletter'),

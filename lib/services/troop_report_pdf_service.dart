@@ -227,6 +227,14 @@ class TroopReportPdfService {
       'Service hours (all scouts combined)': _amount(stats.serviceHours),
       'Miles hiked (all scouts combined)': _amount(stats.hikingMiles),
       'Activity records logged': _amount(stats.activitiesLogged),
+      'Meetings with attendance taken': _amount(stats.meetingsTaken),
+      if (stats.meetingsTaken > 0) ...{
+        'Scouts at an average meeting': stats.averageAtMeeting.toStringAsFixed(
+          1,
+        ),
+        'Meeting attendance rate':
+            '${(stats.attendanceRate * 100).round()}% of the roster',
+      },
     };
     final advancement = <String, String>{
       'Ranks earned': _amount(stats.ranksEarned),
@@ -358,6 +366,7 @@ class TroopReportPdfService {
               2: pw.FlexColumnWidth(3.4),
               3: pw.FixedColumnWidth(42),
               4: pw.FixedColumnWidth(42),
+              5: pw.FixedColumnWidth(50),
             },
             children: [
               _headerRow([
@@ -366,6 +375,7 @@ class TroopReportPdfService {
                 'Merit badges earned',
                 'Service hours',
                 'Camp nights',
+                'Meetings',
               ]),
               for (final scout in stats.scouts)
                 pw.TableRow(
@@ -381,6 +391,13 @@ class TroopReportPdfService {
                     _cell(_earnedList(scout.meritBadges), size: 9),
                     _cell(_amount(scout.serviceHours), size: 9),
                     _cell(_amount(scout.campingNights), size: 9),
+                    _cell(
+                      stats.meetingsTaken == 0
+                          ? '-'
+                          : '${scout.meetingsAttended} of '
+                                '${stats.meetingsTaken}',
+                      size: 9,
+                    ),
                   ],
                 ),
             ],
@@ -389,7 +406,8 @@ class TroopReportPdfService {
           pw.Text(
             'Service hours, nights and miles come from the imported activity '
             'report. Campouts count calendar campouts already finished, plus any '
-            'others in the activity report, with a multi-day campout counted once.'
+            'others in the activity report, with a multi-day campout counted once. '
+            'Meetings count troop meetings in these dates with attendance taken.'
             '${stats.undatedRecords > 0 ? ' ${stats.undatedRecords} advancement record(s) had no readable date and were not counted.' : ''}',
             style: pw.TextStyle(fontSize: 8, color: _grey),
           ),
