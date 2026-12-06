@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/permission_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/logo_title.dart';
 
 /// Users and permission levels: who is using the app, the special password,
 /// and, for Admins, adding users and changing their levels.
@@ -99,14 +100,41 @@ class _UsersScreenState extends State<UsersScreen> {
     return ValueListenableBuilder<PermissionState>(
       valueListenable: PermissionService.state,
       builder: (context, state, _) => Scaffold(
-        appBar: AppBar(title: const Text('Users & Permissions')),
+        appBar: AppBar(title: LogoTitle('Users & Permissions')),
         body: ListView(
           padding: const EdgeInsets.all(8),
           children: [
-            if (state.setupMode) _buildSetupCard() else _buildYouCard(state),
-            if (!state.setupMode) _buildUsersCard(state),
-            if (state.canAdmin) _buildAddCard(state),
-            if (state.canAdmin && !state.setupMode) _buildPasswordCard(state),
+            if (state.troopAccount)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _heading('Signed in to your troop'),
+                      const SizedBox(height: 6),
+                      Text(
+                        'You are ${state.cloudName} (${state.level.label}). '
+                        'Roles come from the troop account, and its Admins '
+                        'manage them.',
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/account'),
+                        icon: const Icon(Icons.cloud_outlined),
+                        label: const Text('Open Troop Account'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              if (state.setupMode) _buildSetupCard() else _buildYouCard(state),
+              if (!state.setupMode) _buildUsersCard(state),
+              if (state.canAdmin) _buildAddCard(state),
+              if (state.canAdmin && !state.setupMode) _buildPasswordCard(state),
+            ],
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text(

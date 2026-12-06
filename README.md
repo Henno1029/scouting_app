@@ -1,4 +1,4 @@
-﻿# Troop Manager App
+# Troop Manager App
 
 ## Project Overview
 
@@ -18,16 +18,14 @@ A core feature of this project: **AI will be used to automatically build a calen
   - `/calculation` → `Placeholder` (temporary)
   - `/profile` → `Placeholder` (temporary)
 
-### 2. NavigationHub
-- **Type**: StatelessWidget
-- **Purpose**: Central navigation screen. Shows an `AppBar` titled "Navigation Hub" and a centered column of buttons for each section.
-- **Widgets Used**: `Scaffold`, `AppBar`, `Column`, `ElevatedButton`, `Padding`
+### 2. HomeScreen (`lib/screens/home_screen.dart`)
+- **Type**: StatefulWidget
+- **Purpose**: The home screen, titled "Navigation Hub". Shows the troop logo and name, then a centered column of buttons, each with an icon, under small Scouts, Events and Troop headings. The app bar has the Troop Members & Positions (when signed in to a troop), troop account, users and Branding & Patrols icons.
+- **Widgets Used**: `Scaffold`, `AppBar`, `Column`, `ElevatedButton.icon`, `Divider`
 
-### 3. _navButton
-- **Type**: Helper method on `NavigationHub`
-- **Purpose**: Builds a reusable navigation button.
-- **Parameters**: `context`, `label`, `onPressed`
-- **Widgets Used**: `Padding`, `ElevatedButton`
+### 3. Event types from keywords
+- **Where**: `ProgramTypeClassifier` in `lib/services/ollama_classifier.dart`
+- **Purpose**: Reads keywords in an event's title to work out its type, such as Court of Honor, No Meeting, Elections, Advancement (boards of review), PLC, Committee, Holiday, Fundraiser, Swim, Campout or Service Project. Keywords match whole words only. A type someone chose on purpose is kept; only blank or general types (Meeting, Event, Other, Special Event) are filled in. A weekly meeting only changes to a meeting kind, so "Klondike Prep" stays a meeting.
 
 ### 4. ScoutListScreen
 - **Type**: StatefulWidget
@@ -78,3 +76,45 @@ The app currently relies on the Flutter core package:
 ## Contact
 
 For inquiries or support, please contact the developer.
+
+## Install as an app (works offline)
+
+1. Build the app with everything bundled, so it doesn't need Google's servers:
+   ```bash
+   flutter build web --release --no-web-resources-cdn
+   ```
+2. Serve the `build/web` folder, for example with `python -m http.server 8090` from inside it, and open `http://localhost:8090` in Chrome.
+3. Use Chrome's install button in the address bar, or the menu's **Cast, save and share > Install page as app**.
+
+After the first visit the app opens with no internet connection. Data is stored per web address, so a new address starts empty: use **Upload Data > Save backup** on the old one and **Restore backup** on the new one to move everything over.
+
+## Publish to the web
+
+The app is hosted on Firebase at **https://troop-manager-welle.web.app**. Only the app itself is uploaded: scout data stays in each person's own browser. To publish a new version:
+
+```bash
+flutter build web --release --no-web-resources-cdn
+firebase deploy --only hosting
+```
+
+## Troop accounts (shared data)
+
+Leaders can each sign in with their own account and share one troop's scouts, events and plans. On the home screen, tap the cloud icon:
+
+1. One leader signs in, then **Starts a new troop**. Everything on that device becomes the troop's data, and they become its Admin.
+2. They share the **join code** with the troop's other adult leaders.
+3. Each leader creates an account and **Joins** with the code. They start as Viewers, and the Admin can make them Editors or Admins.
+
+The troop's data lives in the troop's Firebase project (`troop-manager-welle`), and only its members can read it (see `firestore.rules`). Without an account, the app works on one device as before.
+
+To check the rules after changing them (needs Java):
+
+```bash
+cd firestore-rules-test && npm install && npm test
+firebase emulators:exec --only auth,firestore --project demo-troop-manager "flutter test --platform chrome test/firestore_troop_cloud_test.dart"
+firebase deploy --only firestore:rules
+```
+
+## Tests
+
+Run `flutter test`. Every push to GitHub also runs the tests automatically (see `.github/workflows/tests.yml`), except the five that read real scout reports from `data/`, which stays off GitHub.

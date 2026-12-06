@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'services/advancement_service.dart';
-import 'services/branding_service.dart';
-import 'services/permission_service.dart';
-import 'services/scout_service.dart';
-import 'services/troop_report_pdf_service.dart';
-import 'services/troop_stats_service.dart';
-import 'theme/app_theme.dart';
-import 'utils/app_dates.dart';
+import '../services/advancement_service.dart';
+import '../services/branding_service.dart';
+import '../services/cloud/cloud_session.dart';
+import '../services/permission_service.dart';
+import '../services/scout_service.dart';
+import '../services/troop_report_pdf_service.dart';
+import '../services/troop_stats_service.dart';
+import '../theme/app_theme.dart';
+import '../utils/app_dates.dart';
+import '../widgets/logo_title.dart';
 
 class ScoutListScreen extends StatefulWidget {
   @override
@@ -34,6 +36,14 @@ class _ScoutListScreenState extends State<ScoutListScreen> {
   void initState() {
     super.initState();
     _loadScouts();
+    // Another leader's change arrived: show it.
+    CloudSession.instance.dataChanged.addListener(_loadScouts);
+  }
+
+  @override
+  void dispose() {
+    CloudSession.instance.dataChanged.removeListener(_loadScouts);
+    super.dispose();
   }
 
   Future<void> _loadScouts() async {
@@ -183,7 +193,7 @@ class _ScoutListScreenState extends State<ScoutListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Scout List')),
+      appBar: AppBar(title: LogoTitle('Scout List')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(

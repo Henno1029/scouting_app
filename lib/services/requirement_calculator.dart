@@ -1,5 +1,6 @@
 import '../data/rank_requirements.dart';
 import '../models/event.dart';
+import 'activity_progress_service.dart';
 import 'advancement_service.dart';
 
 /// What one scout has already done, read from the imported advancement data.
@@ -17,12 +18,21 @@ class ScoutProgress {
   /// number, so they may be listed below as still to do.
   final int unreadableRows;
 
+  /// When each rank was earned.
+  final Map<String, DateTime> rankDates;
+
+  /// Participation requirements covered by the activity log or attendance,
+  /// by "Rank id". Leaders still record them in Scoutbook.
+  final Map<String, LoggedCredit> logged;
+
   const ScoutProgress({
     required this.name,
     this.memberId = '',
     this.rank = '',
     this.completed = const {},
     this.unreadableRows = 0,
+    this.rankDates = const {},
+    this.logged = const {},
   });
 }
 
@@ -34,6 +44,17 @@ class RequirementCalculator {
       'Leaders decide what gets signed off. Merit badges aren\'t included.';
 
   static const String nothingLeft = 'Nothing left to complete at this event.';
+
+  /// [requirement]'s description for [scout], adding what the activity log
+  /// shows toward it.
+  static String describeFor(RankRequirement requirement, ScoutProgress scout) {
+    final credit = scout.logged['${requirement.rank} ${requirement.id}'];
+    if (credit == null) return requirement.displaySummary;
+    return credit.met
+        ? '${requirement.summary} (met from attendance, ${credit.detail}; '
+            'record it in Scoutbook)'
+        : '${requirement.displaySummary}. So far: ${credit.detail}';
+  }
 
   static String unreadableNote(int rows) =>
       '$rows imported requirement record(s) couldn\'t be matched to a '
@@ -170,6 +191,7 @@ class RequirementCalculator {
     String name,
     String storedRank, {
     String memberId = '',
+    ActivityLog? log,
   }) {
     final importedRank = index.rank(name, memberId: memberId);
     final requirements = index.requirements(name, memberId: memberId);
@@ -198,12 +220,20 @@ class RequirementCalculator {
         )
         .length;
 
+    final rankDates = index.rankDates(name, memberId: memberId);
     return ScoutProgress(
       name: name,
       memberId: memberId,
       rank: importedRank ?? storedRank,
       completed: completed,
       unreadableRows: unreadable,
+      rankDates: rankDates,
+      logged: log == null
+          ? const {}
+          : ActivityProgressService.credit(
+              log.forScout(name),
+              rankDates: rankDates,
+            ),
     );
   }
 }

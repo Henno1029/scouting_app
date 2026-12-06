@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/badge_planner_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/logo_title.dart';
 
 /// Type the merit badges a camp or event offers and see who still needs each,
 /// Eagle-required badges first.
@@ -70,7 +71,7 @@ class _BadgePlannerScreenState extends State<BadgePlannerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Merit Badge Planner')),
+      appBar: AppBar(title: LogoTitle('Merit Badge Planner')),
       body: ListView(
         padding: const EdgeInsets.all(8),
         children: [

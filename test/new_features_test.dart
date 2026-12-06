@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:scouting_app/models/event.dart';
 import 'package:scouting_app/models/event_group.dart';
-import 'package:scouting_app/scoutList_screen.dart';
+import 'package:scouting_app/screens/scout_list_screen.dart';
 import 'package:scouting_app/screens/ask_screen.dart';
 import 'package:scouting_app/screens/event_detail_screen.dart';
 import 'package:scouting_app/services/advancement_service.dart';

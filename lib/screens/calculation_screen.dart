@@ -4,8 +4,10 @@ import 'package:printing/printing.dart';
 import '../data/rank_requirements.dart';
 import '../models/event.dart';
 import '../models/event_group.dart';
+import '../services/activity_progress_service.dart';
 import '../services/advancement_service.dart';
 import '../services/branding_service.dart';
+import '../services/cloud/cloud_session.dart';
 import '../services/calculation_pdf_service.dart';
 import '../services/event_service.dart';
 import '../services/ollama_classifier.dart';
@@ -15,6 +17,7 @@ import '../theme/app_theme.dart';
 import '../utils/app_dates.dart';
 import '../widgets/load_error.dart';
 import '../widgets/event_plan_tab.dart';
+import '../widgets/logo_title.dart';
 
 /// Two tabs sharing one event picker. Event Calculations shows which rank
 /// requirements each attending scout could complete at the event, and Event
@@ -47,10 +50,13 @@ class _CalculationScreenState extends State<CalculationScreen>
   void initState() {
     super.initState();
     _load();
+    // Another leader's change arrived: show it.
+    CloudSession.instance.dataChanged.addListener(_load);
   }
 
   @override
   void dispose() {
+    CloudSession.instance.dataChanged.removeListener(_load);
     _tabs.dispose();
     super.dispose();
   }
@@ -85,6 +91,7 @@ class _CalculationScreenState extends State<CalculationScreen>
   Future<void> _loadData() async {
     final events = await _readEvents();
     final index = await AdvancementIndex.load();
+    final log = await ActivityLog.load();
     final scouts = <ScoutProgress>[];
     for (final scout in await ScoutService.load()) {
       final name = scout['name'] ?? '';
@@ -95,6 +102,7 @@ class _CalculationScreenState extends State<CalculationScreen>
           name,
           scout['rank'] ?? '',
           memberId: scout['memberId'] ?? '',
+          log: log,
         ),
       );
     }
@@ -185,7 +193,7 @@ class _CalculationScreenState extends State<CalculationScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calculation Page'),
+        title: LogoTitle('Calculation Page'),
         actions: [
           if (_tabs.index == 0)
             IconButton(
@@ -397,6 +405,7 @@ class _CalculationScreenState extends State<CalculationScreen>
 
   Widget _buildScoutResult(Event event, ScoutProgress scout, bool expanded) {
     final requirements = RequirementCalculator.available(event, scout);
+    _currentScout = scout;
     final count = requirements.length;
     return Card(
       child: ExpansionTile(
@@ -424,12 +433,16 @@ class _CalculationScreenState extends State<CalculationScreen>
     );
   }
 
+  ScoutProgress? _currentScout;
+
   Widget _requirementTile(RankRequirement requirement) {
     return ListTile(
       dense: true,
       leading: const Icon(Icons.checklist, size: 20),
       title: Text('${requirement.rank} ${requirement.id}'),
-      subtitle: Text(requirement.displaySummary),
+      subtitle: Text(
+        RequirementCalculator.describeFor(requirement, _currentScout!),
+      ),
     );
   }
 }

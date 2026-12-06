@@ -1,12 +1,12 @@
 {
-    "name": "scouting_app",
-    "short_name": "scouting_app",
+    "name": "Troop Manager",
+    "short_name": "Troop Manager",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#E9E9E4",
+    "theme_color": "#003366",
+    "description": "Plan troop events and track scout advancement, on this device.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

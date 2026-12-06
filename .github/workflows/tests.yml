@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.4
+          cache: true
+
+      - run: flutter pub get
+
+      # Style hints don't fail the build; errors and warnings do.
+      - run: flutter analyze --no-fatal-infos
+
+      # These tests read real scout reports from data/, which is kept out of
+      # git to protect scout data, so they only run on a leader's computer.
+      - name: flutter test
+        run: |
+          flutter test $(ls test/*_test.dart | grep -v -E \
+            'test/(activity_import|advancement_import|calendar_full_import|calendar_program_grid_import|iar_import)_test\.dart')
+
+      - run: flutter build web --release --no-web-resources-cdn

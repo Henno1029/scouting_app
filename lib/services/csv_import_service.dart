@@ -58,11 +58,26 @@ class ImportTarget {
 }
 
 class CsvImportService {
+  /// The upload choices offered, most used first. Program Grid isn't offered
+  /// because Program Calendar reads the same planning grid (and plain date
+  /// lists too); it stays defined so earlier uploads keep working.
+  static const List<String> offeredIds = [
+    'roster',
+    'advancement',
+    'iar',
+    'activity',
+    'calendar',
+  ];
+
+  static List<ImportTarget> get offered => [
+        for (final id in offeredIds) targetById(id),
+      ];
+
   static const List<ImportTarget> targets = [
     ImportTarget(
       id: 'advancement',
       label: 'Advancements',
-      description: 'Scoutbook Plus Quick Export - Advancements',
+      description: 'Scoutbook Plus Quick Export of advancement for the whole troop',
       storageKey: 'import_advancement',
       fields: [
         ImportField('memberId', 'BSA Member ID'),
@@ -92,7 +107,7 @@ class CsvImportService {
     ImportTarget(
       id: 'iar',
       label: 'Advancement Record (IAR)',
-      description: 'Scoutbook IAR - one scout per file (auto-parsed)',
+      description: 'The Individual Advancement Record for one scout, from Scoutbook',
       storageKey: 'import_advancement',
       fields: [
         ImportField('memberId', 'BSA Member ID'),
@@ -122,7 +137,7 @@ class CsvImportService {
     ImportTarget(
       id: 'activity',
       label: 'Activities',
-      description: 'Scout activity / participation report',
+      description: 'Campouts, service hours and hikes each scout attended',
       storageKey: 'import_activity',
       fields: [
         ImportField('scoutName', 'Scout Name', required: true),
@@ -150,7 +165,7 @@ class CsvImportService {
     ImportTarget(
       id: 'calendar',
       label: 'Program Calendar',
-      description: 'Draft program calendar (date, title, type)',
+      description: 'The yearly troop planning grid, or a list of dates and events',
       storageKey: 'import_calendar',
       isGridLayout: true,
       fields: [
@@ -192,7 +207,7 @@ class CsvImportService {
     ImportTarget(
       id: 'roster',
       label: 'Roster',
-      description: 'Scoutbook roster export (names, patrol, member IDs)',
+      description: 'Scoutbook roster: names, patrols, member IDs and parent emails',
       storageKey: 'scouts',
       fields: [
         ImportField('memberId', 'BSA Member ID'),
@@ -202,6 +217,7 @@ class CsvImportService {
         ImportField('rank', 'Rank'),
         ImportField('patrol', 'Patrol Name'),
         ImportField('birthday', 'Date of Birth'),
+        ImportField('parentEmail', 'Parent Email'),
       ],
       preset: {
         'memberId': 'BSA Member ID',
@@ -211,6 +227,7 @@ class CsvImportService {
         'rank': 'Rank',
         'patrol': 'Patrol Name',
         'birthday': 'Date of Birth',
+        'parentEmail': 'Parent Email',
       },
     ),
   ];
@@ -402,6 +419,12 @@ class CsvImportService {
     'memberId': ['BSA Member ID', 'Member ID', 'BSA ID'],
     'patrol': ['Patrol Name', 'Patrol', 'Den Name'],
     'birthday': ['Date of Birth', 'Birth Date', 'Birthday', 'DOB'],
+    'parentEmail': [
+      'Parent Email',
+      'Parent 1 Email',
+      'Guardian Email',
+      'Parent/Guardian Email',
+    ],
     'advancement': ['Advancement', 'Badge', 'Rank', 'Award'],
     'dateCompleted': ['Date Completed', 'Date', 'Earned Date'],
     'approved': ['Approved', 'Leader Approved By', 'Counselor Approved'],
@@ -595,6 +618,7 @@ class CsvImportService {
       final rank = (record['rank'] ?? '').trim();
       final memberId = (record['memberId'] ?? '').trim();
       final birthday = (record['birthday'] ?? '').trim();
+      final parentEmail = (record['parentEmail'] ?? '').trim();
       if (patrol.isNotEmpty) patrols.add(patrol);
 
       final scout = _findScout(scouts, memberId, record);
@@ -605,9 +629,14 @@ class CsvImportService {
           'patrol': patrol,
           if (memberId.isNotEmpty) 'memberId': memberId,
           if (birthday.isNotEmpty) 'birthday': birthday,
+          if (parentEmail.isNotEmpty) 'parentEmail': parentEmail,
         });
         added++;
       } else {
+        if (parentEmail.isNotEmpty && scout['parentEmail'] != parentEmail) {
+          scout['parentEmail'] = parentEmail;
+          changed = true;
+        }
         if (birthday.isNotEmpty && (scout['birthday'] ?? '').isEmpty) {
           scout['birthday'] = birthday;
           changed = true;

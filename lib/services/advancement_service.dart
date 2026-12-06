@@ -1,3 +1,4 @@
+import '../models/advancement_record.dart';
 import 'csv_import_service.dart';
 
 class AdvancementEntry {
@@ -192,6 +193,18 @@ class AdvancementIndex {
       memberId,
     ).where((entry) => entry.isRequirement).toList(),
   );
+
+  /// When each rank was earned, from the imported rank records' dates.
+  Map<String, DateTime> rankDates(String scoutName, {String memberId = ''}) {
+    final dates = <String, DateTime>{};
+    for (final entry in advancements(scoutName, memberId: memberId)) {
+      if (!entry.isRank) continue;
+      final rank = AdvancementService.rankFromTitle(entry.title);
+      final date = AdvancementRecord.parseAdvancementDate(entry.date);
+      if (rank != null && date != null) dates[rank] = date;
+    }
+    return dates;
+  }
 
   String? rank(String scoutName, {String memberId = ''}) {
     final earned = advancements(scoutName, memberId: memberId)

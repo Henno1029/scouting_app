@@ -76,6 +76,9 @@ Requirement records with a blank completion date count as not done, so those req
 - **Ask Your Troop**, with Ollama running: try "Who still needs Camping?" or "Who is closest to their next rank?"
 - **Statistics:** check the patrol leaderboard near the top.
 - **Upload Data, Backup and restore:** save a backup, delete a scout, then restore it.
+- **Event Detail extras:** on **Winter Camp at Test Lake**, try Duty roster, Email parents (the roster's parent emails are imported), Add to calendar and Export attendance.
+- **Time in rank:** open Oliver Hayes (Star) and add a leadership position with an older start date to watch the Life progress fill in.
+- **Requirements from attendance:** save attendance on a couple of past campouts, then open a scout's page. Second Class 1a shows how many activities count so far.
 - **Users & Permissions**, the person icon on the home screen: add yourself as Admin, then add a Viewer and switch to them. Editing buttons should disappear. Set a special password and use it to unlock.
 
 **Everything else**

@@ -1,0 +1,306 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:scouting_app/services/cloud/cloud_session.dart';
+import 'package:scouting_app/services/cloud/sync_service.dart';
+import 'package:scouting_app/services/cloud/troop_cloud.dart';
+import 'package:scouting_app/services/permission_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// An in-memory troop, standing in for Firebase.
+class FakeCloud implements TroopCloud {
+  final Map<String, String> values = {};
+  final StreamController<List<StoredValue>> remote = StreamController.broadcast();
+  final StreamController<PermissionLevel?> role = StreamController.broadcast();
+  final List<String> writes = [];
+  CloudUser? user;
+  TroopInfo? troop;
+  bool failWrites = false;
+
+  /// Another leader saves something.
+  void otherLeaderSaves(String key, String? text) {
+    if (text == null) {
+      values.remove(key);
+    } else {
+      values[key] = text;
+    }
+    remote.add([StoredValue(key, text)]);
+  }
+
+  @override
+  CloudUser? get currentUser => user;
+  @override
+  Stream<CloudUser?> authChanges() => Stream.value(user);
+  @override
+  Future<CloudUser> signIn(String email, String password) async =>
+      user = CloudUser(uid: 'u1', email: email, name: 'Leader');
+  @override
+  Future<CloudUser> signInWithGoogle() async =>
+      user = const CloudUser(uid: 'u1', email: 'leader@example.com', name: 'Google Leader');
+  @override
+  Future<CloudUser> createAccount(String email, String password, String name) async =>
+      user = CloudUser(uid: 'u1', email: email, name: name);
+  @override
+  Future<void> sendPasswordReset(String email) async {}
+  @override
+  Future<void> signOut() async => user = null;
+  @override
+  Future<TroopInfo?> myTroop() async => troop;
+  @override
+  Future<TroopInfo> createTroop(String name) async => troop =
+      TroopInfo(id: 't1', name: name, joinCode: 'CODE123456', role: PermissionLevel.admin);
+  @override
+  Future<TroopInfo> joinTroop(String joinCode) async {
+    if (joinCode != 'CODE123456') throw const CloudException('That join code wasn\'t found.');
+    return troop = const TroopInfo(id: 't1', name: 'Troop 1', joinCode: '', role: PermissionLevel.viewer);
+  }
+  @override
+  Future<void> leaveTroop(String troopId) async => troop = null;
+  @override
+  Stream<PermissionLevel?> watchRole(String troopId) => role.stream;
+  @override
+  Future<List<TroopMember>> members(String troopId) async => [];
+  @override
+  Future<void> setRole(String troopId, String uid, PermissionLevel role) async {}
+  @override
+  Future<void> setPosition(String troopId, String uid, String position) async =>
+      positions[uid] = position;
+  final Map<String, String> positions = {};
+  @override
+  Future<void> removeMember(String troopId, String uid) async {}
+  @override
+  Future<Map<String, String>> readAll(String troopId) async => Map.of(values);
+  @override
+  Future<void> write(String troopId, String key, String text) async {
+    if (failWrites) throw const CloudException('Your account isn\'t allowed to do that.');
+    values[key] = text;
+    writes.add(key);
+  }
+  @override
+  Future<void> delete(String troopId, String key) async => values.remove(key);
+  @override
+  Stream<List<StoredValue>> watch(String troopId) => remote.stream;
+}
+
+Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+void main() {
+  late FakeCloud cloud;
+  late SyncService sync;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({
+      'scouts': '[{"name":"Alex"}]',
+      'flag': true,
+      'count': 3,
+      'ratio': 1.5,
+      'branding_patrol_names': ['Fox', 'Hawk'],
+      'users': '[{"id":"local"}]',
+      'current_user': 'local',
+    });
+    cloud = FakeCloud();
+    sync = SyncService(cloud, interval: const Duration(hours: 1));
+  });
+
+  tearDown(() async {
+    await sync.stop();
+    PermissionService.reset();
+  });
+
+  test('every type of value survives the trip', () {
+    for (final value in <Object>['text with s: in it', true, 7, 2.5, ['a', 'b,c']]) {
+      final text = SyncService.encode(value)!;
+      expect(text.length, greaterThan(2));
+    }
+    expect(SyncService.encode(null), isNull);
+    expect(SyncService.shared('scouts'), isTrue);
+    expect(SyncService.shared('users'), isFalse);
+    expect(SyncService.shared('sync_hashes'), isFalse);
+  });
+
+  test('starting a troop sends everything except device-only settings',
+      () async {
+    await sync.start('t1');
+    expect(cloud.values.keys.toSet(),
+        {'scouts', 'flag', 'count', 'ratio', 'branding_patrol_names'});
+  });
+
+  test('changes and deletions on this device are sent; nothing else is',
+      () async {
+    await sync.start('t1');
+    cloud.writes.clear();
+    await sync.syncNow();
+    expect(cloud.writes, isEmpty, reason: 'nothing changed');
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('scouts', '[{"name":"Alex"},{"name":"Sam"}]');
+    await prefs.remove('flag');
+    await sync.syncNow();
+    expect(cloud.writes, ['scouts']);
+    expect(cloud.values['scouts'], 's:[{"name":"Alex"},{"name":"Sam"}]');
+    expect(cloud.values.containsKey('flag'), isFalse);
+  });
+
+  test('another leader\'s change arrives, in every type', () async {
+    await sync.start('t1');
+    final changes = <int>[];
+    sync.revision.addListener(() => changes.add(sync.revision.value));
+
+    cloud.otherLeaderSaves('events', 's:[{"id":"e1"}]');
+    cloud.otherLeaderSaves('count', 'i:9');
+    cloud.otherLeaderSaves('branding_patrol_names', 'l:["Owl"]');
+    cloud.otherLeaderSaves('scouts', null);
+    await settle();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('events'), '[{"id":"e1"}]');
+    expect(prefs.getInt('count'), 9);
+    expect(prefs.getStringList('branding_patrol_names'), ['Owl']);
+    expect(prefs.containsKey('scouts'), isFalse);
+    expect(changes, isNotEmpty);
+
+    cloud.writes.clear();
+    await sync.syncNow();
+    expect(cloud.writes, isEmpty, reason: 'received changes aren\'t sent back');
+  });
+
+  test('a change made here wins over one that crossed with it', () async {
+    await sync.start('t1');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('scouts', 'mine');
+    cloud.otherLeaderSaves('scouts', 's:theirs');
+    await settle();
+    expect(prefs.getString('scouts'), 'mine');
+    await sync.syncNow();
+    expect(cloud.values['scouts'], 's:mine');
+  });
+
+  test('a Viewer only receives, and the troop\'s copy wins', () async {
+    sync.canUpload = false;
+    cloud.values['scouts'] = 's:troop copy';
+    await sync.download('t1');
+    await sync.start('t1');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('scouts', 'viewer edit');
+    cloud.failWrites = true;
+    await sync.syncNow();
+    expect(sync.status.value.phase, SyncPhase.synced, reason: 'no failed uploads');
+    cloud.otherLeaderSaves('scouts', 's:new troop copy');
+    await settle();
+    expect(prefs.getString('scouts'), 'new troop copy');
+  });
+
+  test('joining replaces this device\'s data but keeps its own settings',
+      () async {
+    cloud.values['events'] = 's:troop events';
+    await sync.download('t1');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('events'), 'troop events');
+    expect(prefs.containsKey('scouts'), isFalse);
+    expect(prefs.getString('current_user'), 'local');
+    expect(await SyncService.lastSynced('t1'), isTrue);
+    expect(await SyncService.lastSynced('t2'), isFalse);
+  });
+
+  test('signing out on a shared computer removes the troop\'s data', () async {
+    await sync.start('t1');
+    await SyncService.clearDevice();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('scouts'), isFalse);
+    expect(prefs.getString('users'), isNotNull);
+    expect(await SyncService.lastSynced('t1'), isFalse);
+  });
+
+  test('a failed upload is reported and retried', () async {
+    await sync.start('t1');
+    cloud.failWrites = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('scouts', 'changed');
+    await sync.syncNow();
+    expect(sync.status.value.phase, SyncPhase.error);
+    cloud.failWrites = false;
+    await sync.syncNow();
+    expect(cloud.values['scouts'], 's:changed');
+    expect(sync.status.value.phase, SyncPhase.synced);
+  });
+
+  group('session', () {
+    final session = CloudSession.instance;
+    tearDown(() async => session.detach());
+
+    test('the troop role sets permissions, and removal ends sync', () async {
+      await session.attach(cloud, sync: sync);
+      await session.createAccount('leader@example.com', 'secret1', 'Leader');
+      await session.createTroop('Troop 1');
+      var state = PermissionService.state.value;
+      expect(state.troopAccount, isTrue);
+      expect(state.canAdmin, isTrue);
+      expect(state.setupMode, isFalse);
+      expect(cloud.values.containsKey('scouts'), isTrue, reason: 'uploaded');
+
+      cloud.role.add(PermissionLevel.viewer);
+      await settle();
+      state = PermissionService.state.value;
+      expect(state.canEdit, isFalse);
+      expect(sync.canUpload, isFalse);
+      expect(session.state.value.troop!.role, PermissionLevel.viewer);
+
+      cloud.role.add(null);
+      await settle();
+      expect(PermissionService.state.value.troopAccount, isFalse);
+      expect(session.state.value.troop, isNull);
+      expect(sync.status.value.phase, SyncPhase.off);
+    });
+
+    test('joining downloads the troop and starts as a Viewer', () async {
+      cloud.values['events'] = 's:troop events';
+      await session.attach(cloud, sync: sync);
+      await session.createAccount('parent@example.com', 'secret1', 'Parent');
+      await expectLater(session.joinTroop('WRONG'), throwsA(isA<CloudException>()));
+      await session.joinTroop('CODE123456');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('events'), 'troop events');
+      expect(PermissionService.state.value.canEdit, isFalse);
+    });
+
+    test('Google sign-in finds the troop of the account and downloads it',
+        () async {
+      cloud.troop = const TroopInfo(
+          id: 't1', name: 'Troop 1', joinCode: '', role: PermissionLevel.editor);
+      cloud.values['events'] = 's:troop events';
+      await session.attach(cloud, sync: sync);
+      await session.signInWithGoogle();
+      expect(session.state.value.user!.name, 'Google Leader');
+      expect(session.state.value.troop!.id, 't1');
+      expect(session.state.value.checking, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('events'), 'troop events');
+      expect(PermissionService.state.value.canEdit, isTrue);
+    });
+
+    test('a failed connection can be retried or skipped', () async {
+      var tries = 0;
+      await session.connect(() async {
+        tries++;
+        if (tries == 1) throw Exception('offline');
+        return cloud;
+      });
+      expect(session.state.value.failed, isTrue);
+      await session.retry();
+      expect(session.state.value.available, isTrue);
+      session.continueOffline();
+      expect(session.state.value.offline, isTrue);
+    });
+
+    test('signing out can leave or clear this device\'s data', () async {
+      await session.attach(cloud, sync: sync);
+      await session.createAccount('leader@example.com', 'secret1', 'Leader');
+      await session.createTroop('Troop 1');
+      await session.signOut(clearDevice: true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('scouts'), isFalse);
+      expect(PermissionService.state.value.troopAccount, isFalse);
+      expect(session.state.value.user, isNull);
+    });
+  });
+}

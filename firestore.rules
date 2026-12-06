@@ -1,0 +1,100 @@
+rules_version = '2';
+
+// Who may read and change the troop's data. Scout data is youth personal
+// information, so only signed-in members of a troop can see it, and only its
+// Editors and Admins can change it. firestore-rules-test/ checks every rule
+// here; run it before deploying any change.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function troop(troopId) {
+      return get(/databases/$(database)/documents/troops/$(troopId)).data;
+    }
+
+    function memberPath(troopId) {
+      return /databases/$(database)/documents/troops/$(troopId)/members/$(request.auth.uid);
+    }
+
+    function isMember(troopId) {
+      return signedIn() && exists(memberPath(troopId));
+    }
+
+    function role(troopId) {
+      return get(memberPath(troopId)).data.role;
+    }
+
+    function isEditor(troopId) {
+      return isMember(troopId) && role(troopId) in ['editor', 'admin'];
+    }
+
+    function isAdmin(troopId) {
+      return isMember(troopId) && role(troopId) == 'admin';
+    }
+
+    // Each account remembers which troop it belongs to. Only its owner sees it.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // A join code points to its troop. Anyone signed in can look up a code
+    // they already know, but nobody can list the codes.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && troop(request.resource.data.troopId).createdBy == request.auth.uid
+        && troop(request.resource.data.troopId).joinCode == code;
+      allow delete: if isAdmin(resource.data.troopId);
+      allow update: if false;
+    }
+
+    match /troops/{troopId} {
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.joinCode is string
+        && request.resource.data.joinCode.size() >= 8;
+      allow read: if isMember(troopId);
+      // Admins can rename the troop or change its join code, never its creator.
+      allow update: if isAdmin(troopId)
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+
+      match /members/{uid} {
+        // Members see the member list. Anyone can read their own record, so a
+        // removed member's app learns it was removed instead of being refused.
+        allow read: if isMember(troopId)
+          || (signedIn() && uid == request.auth.uid);
+        // The troop's creator joins as its first Admin. Anyone else joins as a
+        // Viewer, and only with the right join code.
+        allow create: if signedIn() && uid == request.auth.uid && (
+          (request.resource.data.role == 'admin'
+            && troop(troopId).createdBy == request.auth.uid)
+          || (request.resource.data.role == 'viewer'
+            && request.resource.data.joinCode == troop(troopId).joinCode)
+        );
+        // Only Admins change roles and positions. A role must be one of the
+        // three levels, and a position a short piece of text.
+        allow update: if isAdmin(troopId)
+          && request.resource.data.role in ['viewer', 'editor', 'admin']
+          && request.resource.data.get('position', '') is string
+          && request.resource.data.get('position', '').size() <= 60;
+        // Admins can remove members, and anyone can leave.
+        allow delete: if isAdmin(troopId) || (signedIn() && uid == request.auth.uid);
+      }
+
+      match /data/{key} {
+        allow read: if isMember(troopId);
+        allow write: if isEditor(troopId);
+
+        match /parts/{part} {
+          allow read: if isMember(troopId);
+          allow write: if isEditor(troopId);
+        }
+      }
+    }
+  }
+}

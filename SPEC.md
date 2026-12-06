@@ -10,19 +10,20 @@ This document is the guideline for how the app should be built. Features are add
 | 2 | Scout Detail Screen | `/scoutDetail` |
 | 3 | Event Calendar Screen (month + year views) | `/eventList` |
 | 4 | Event Detail Screen | `/eventDetail` |
-| 5 | Navigation Hub Screen (home) | `/` |
+| 5 | Home Screen | `/` |
 | 6 | Calculation Page | `/calculation` |
 
-## Navigation Hub (Screen 5, Home)
+## Home Screen (Screen 5)
 
-First screen shown on launch. Contains four buttons:
+First screen after signing in, titled "Navigation Hub". Shows the troop logo and name, then a centered column of buttons with icons, under small headings:
 
-- Scout Page → `/scoutList`
-- Event Page → `/eventList`
-- Calculation Page → `/calculation`
-- Upload Data → `/import`
+- **Scouts:** Scout Page → `/scoutList`, Merit Badge Planner → `/badgePlanner`
+- **Events:** Event Page → `/eventList`, Monthly Email → `/newsletter`
+- **Troop:** Ask Your Troop → `/ask`, Calculation Page → `/calculation`, Upload Data → `/import`, Troop Website (if set)
 
-The app bar also has a badge icon opening Branding & Patrols (`/branding`).
+The app bar has Troop Members & Positions (`/members`, signed in to a troop), Troop Account (`/account`), Users & Permissions (`/users`, device-only mode) and Branding & Patrols (`/branding`).
+
+The Upload Data page offers five file types: Roster, Advancements, Advancement Record (IAR), Activities and Program Calendar. Program Calendar reads both the yearly planning grid and plain date lists.
 
 ## Scout List Screen (Screen 1)
 
@@ -118,6 +119,23 @@ Both buttons are on the Scout List Screen and open the print dialog.
 - **Upload Data** also has Backup and restore: save everything to one file and load it back.
 - Scouts are matched to imported records by BSA member ID, falling back on the whole name with or without a middle name.
 
+- **Scout Detail** also shows, for Star, Life and Eagle, months active in the current rank, months in a leadership position since earning it (positions are added on the scout's page), and service hours logged, each against what the next rank needs.
+- **Requirements from attendance**: the activity report and saved attendance count toward Tenderfoot 1b and 7b, Second Class 1a and 8e, First Class 1a and 9d, and Star and Life service. A met requirement is labelled "met from attendance" for a leader to record in Scoutbook; it is not counted as complete.
+- **Event Detail** also has a **Duty roster** for campouts (jobs rotated fairly within each patrol, printable), **Email parents** (opens the email app with parents in BCC, or copies the message), **Add to calendar** (.ics file), and **Export attendance** (a spreadsheet file). The calendar's app bar saves every shown event as one .ics file.
+- Roster imports also keep **Parent Email**.
+- The web app can be installed and works offline through `web/offline_worker.js`.
+
+- **Monthly Email** (`/newsletter`, a button on the hub): a formatted troop newsletter for a chosen month, with a Scoutmaster's message (saved per month), the month's events, campouts, congratulations for ranks and merit badges earned the month before, birthdays (first names), and the first events of next month. Names can be left out. It copies as a formatted email to paste into Gmail or Outlook, opens the email app with parents in BCC, or saves as a web page.
+- The app is published with Firebase Hosting at troop-manager-welle.web.app. Only the app is hosted; no scout data goes to Firebase.
+
+## Troop Accounts (`/account`, the cloud icon on the hub)
+
+- Leaders sign in with email and password. A troop is created by one leader, who becomes its Admin and gets a 10-character join code; others join with it as Viewers.
+- Signed in to a troop, the troop's role (Viewer, Editor, Admin) replaces this device's own users. Admins change roles and remove members on the Troop Account screen.
+- All of the app's saved data except who uses the device is kept in the troop's Cloud Firestore and synced: changes here upload within seconds, and other leaders' changes arrive live. If the same thing changed in two places before they met, this device's change wins. Viewers only receive.
+- Joining a troop, or signing in on a new device, replaces that device's data with the troop's. Signing out can remove the troop's data from the device.
+- `firestore.rules` limits each troop's data to its members and changes to its Editors and Admins; `firestore-rules-test/` and `test/firestore_troop_cloud_test.dart` check it.
+
 ## Permission System, as built
 
 - With no users added, everyone can do everything. The first user added is always an Admin.
@@ -196,7 +214,7 @@ Rules:
 
 Use named routes:
 
-- `/` → Navigation Hub
+- `/` → Home Screen
 - `/scoutList`
 - `/eventList`
 - `/calculation`

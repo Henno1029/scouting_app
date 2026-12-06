@@ -11,6 +11,7 @@ import '../services/permission_service.dart';
 import '../services/ollama_classifier.dart';
 import '../services/program_grid_parser.dart';
 import '../theme/app_theme.dart';
+import '../widgets/logo_title.dart';
 
 class ImportScreen extends StatefulWidget {
   const ImportScreen({super.key});
@@ -20,7 +21,7 @@ class ImportScreen extends StatefulWidget {
 }
 
 class _ImportScreenState extends State<ImportScreen> {
-  ImportTarget _target = CsvImportService.targets.first;
+  ImportTarget _target = CsvImportService.offered.first;
   String? _fileName;
   CsvTable _parsed = CsvTable.empty;
   CsvTable _table = CsvTable.empty;
@@ -382,7 +383,7 @@ class _ImportScreenState extends State<ImportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Import Data')),
+      appBar: AppBar(title: LogoTitle('Upload Data')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -393,34 +394,38 @@ class _ImportScreenState extends State<ImportScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Import type',
+                    '1. What are you uploading?',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: AppTheme.scoutingDarkBlue,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _target.id,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Report type'),
-                    items: CsvImportService.targets
-                        .map(
-                          (target) => DropdownMenuItem(
-                            value: target.id,
-                            child: Text(
-                              '${target.label} - ${target.description}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
+                  const SizedBox(height: 4),
+                  RadioGroup<String>(
+                    groupValue: _target.id,
                     onChanged: (id) {
                       if (id != null) {
                         _setTarget(CsvImportService.targetById(id));
                       }
                     },
+                    child: Column(
+                      children: [
+                        for (final target in CsvImportService.offered)
+                          RadioListTile<String>(
+                            value: target.id,
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(
+                              target.label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(target.description),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -433,7 +438,7 @@ class _ImportScreenState extends State<ImportScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Select CSV file',
+                    '2. Choose the file',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,

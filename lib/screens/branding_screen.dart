@@ -7,6 +7,7 @@ import '../services/branding_service.dart';
 import '../services/permission_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/image_utils.dart';
+import '../widgets/logo_title.dart';
 
 class BrandingScreen extends StatefulWidget {
   @override
@@ -83,6 +84,7 @@ class _BrandingScreenState extends State<BrandingScreen> {
     final bytes = await _pickImageBytes('Select troop logo');
     if (bytes == null) return;
     await BrandingService.saveTroopLogo(name: 'troop_logo', bytes: bytes);
+    await LogoTitle.refresh();
     _showMessage('Troop logo uploaded');
     _refresh();
   }
@@ -162,7 +164,7 @@ class _BrandingScreenState extends State<BrandingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Branding & Patrols')),
+      appBar: AppBar(title: LogoTitle('Branding & Patrols')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : AbsorbPointer(
@@ -223,6 +225,7 @@ class _BrandingScreenState extends State<BrandingScreen> {
                                           TextButton.icon(
                                             onPressed: () async {
                                               await BrandingService.removeTroopLogo();
+                                              await LogoTitle.refresh();
                                               _refresh();
                                             },
                                             icon: const Icon(

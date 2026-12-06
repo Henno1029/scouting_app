@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ollama_classifier.dart';
+
 import '../models/event.dart';
 import '../utils/app_dates.dart';
 import 'csv_import_service.dart';
@@ -84,7 +86,12 @@ class EventService {
             title: row['title']?.toString() ?? 'Untitled',
             date: date,
             location: location,
-            type: type,
+            // Uploads often leave the type blank or general, so keywords in
+            // the title fill in things like Court of Honor or No Meeting.
+            type: ProgramTypeClassifier.classify(
+              row['title']?.toString() ?? '',
+              type,
+            ),
             activities: notes.isEmpty ? const [] : [notes],
           ),
         );

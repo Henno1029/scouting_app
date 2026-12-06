@@ -74,29 +74,44 @@ final drafts = [
         reason: 'no keyword matches, original type is preserved');
   });
 
-  test('weekly meetings keep their Meeting type, keywords never hijack them',
-      () {
-    final drafts = [
-      ProgramEventDraft(
-        title: 'Klondike Prep',
-        date: DateTime(2027, 2, 3),
-        type: 'Meeting',
-      ),
-      ProgramEventDraft(
-        title: 'NO MEETING (Ash Wednesday)',
-        date: DateTime(2027, 2, 10),
-        type: 'Meeting',
-      ),
-      ProgramEventDraft(
-        title: 'B & G Pool Party / Swim Tests',
-        date: DateTime(2027, 2, 24),
-        type: 'Meeting',
-      ),
-    ];
-    final result = ProgramTypeClassifier.applyKeywords(drafts);
-    expect(result.map((d) => d.type).toSet(), {'Meeting'},
-        reason: 'week-meeting rows are already typed Meeting by the parser '
-            'and must not be reclassified by title keywords');
+  test('meetings only change for meeting kinds like No Meeting or COH', () {
+    String meeting(String title) =>
+        ProgramTypeClassifier.classify(title, 'Meeting');
+    expect(meeting('Klondike Prep'), 'Meeting');
+    expect(meeting('B & G Pool Party / Swim Tests'), 'Meeting');
+    expect(meeting('Service Project Planning'), 'Meeting');
+    expect(meeting('NO MEETING (Ash Wednesday)'), 'No Meeting');
+    expect(meeting('No troop meeting - Thanksgiving'), 'No Meeting');
+    expect(meeting('Meeting cancelled'), 'No Meeting');
+    expect(meeting('Spring Break'), 'No Meeting');
+    expect(meeting('Court of Honor'), 'Court of Honor');
+    expect(meeting('Spring COH'), 'Court of Honor');
+    expect(meeting('OA Elections'), 'Elections');
+    expect(meeting('Boards of Review'), 'Advancement');
+    expect(meeting('Scoutmaster Conferences'), 'Advancement');
+    expect(meeting('PLC'), 'PLC');
+    expect(meeting('Labor Day'), 'Holiday');
+  });
+
+  test('keywords match whole words only', () {
+    expect(ProgramTypeClassifier.keywordType('Alcohol awareness', 'Event'),
+        'Event');
+    expect(ProgramTypeClassifier.keywordType('Darkroom photography', 'Event'),
+        'Event');
+    expect(ProgramTypeClassifier.keywordType('Borax science', 'Event'), 'Event');
+    expect(ProgramTypeClassifier.keywordType('Car Wash', 'Event'), 'Fundraiser');
+    expect(ProgramTypeClassifier.keywordType('Fall Camporee', 'Event'),
+        'Campout');
+  });
+
+  test('a type chosen on purpose is kept; blank ones are filled in', () {
+    expect(ProgramTypeClassifier.classify('Court of Honor', ''),
+        'Court of Honor');
+    expect(ProgramTypeClassifier.classify('No meeting', 'Meeting'),
+        'No Meeting');
+    expect(ProgramTypeClassifier.classify('Court of Honor', 'Campout'),
+        'Campout');
+    expect(ProgramTypeClassifier.classify('Gear check', ''), '');
   });
 
   test('ollama classifier returns empty map when host is unreachable', () async {

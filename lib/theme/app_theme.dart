@@ -64,6 +64,8 @@ class AppTheme {
 
     final base = ThemeData(
       useMaterial3: true,
+      // Bundled with the app, so text doesn't need Google Fonts to load.
+      fontFamily: 'Roboto',
       colorScheme: colorScheme,
       scaffoldBackgroundColor: scoutingLightTan,
     );

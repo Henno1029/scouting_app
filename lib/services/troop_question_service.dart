@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/event_group.dart';
 import '../utils/app_dates.dart';
+import 'activity_progress_service.dart';
 import 'advancement_service.dart';
 import 'event_service.dart';
 import 'ollama_classifier.dart';
@@ -35,6 +36,7 @@ class TroopQuestionService {
   static Future<String> troopSummary({DateTime? now}) async {
     final today = now ?? DateTime.now();
     final index = await AdvancementIndex.load();
+    final log = await ActivityLog.load();
     final scoutLines = <String>[];
     final progressRows = <({double fraction, String text})>[];
     final earnedBy = <String, List<String>>{};
@@ -51,6 +53,7 @@ class TroopQuestionService {
         name,
         scout['rank'] ?? '',
         memberId: memberId,
+        log: log,
       );
       final rank = RankProgressService.compute(
         progress: progress,

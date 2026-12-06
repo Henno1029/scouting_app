@@ -51,16 +51,25 @@ class PermissionState {
   final bool unlocked;
   final bool hasPassword;
 
+  /// The role in the troop the signed-in account belongs to. When set, it
+  /// replaces this device's own users, and the troop's Admins manage it.
+  final PermissionLevel? cloudLevel;
+  final String cloudName;
+
   const PermissionState({
     this.users = const [],
     this.currentId,
     this.unlocked = false,
     this.hasPassword = false,
+    this.cloudLevel,
+    this.cloudName = '',
   });
+
+  bool get troopAccount => cloudLevel != null;
 
   /// With no users set up yet, everyone can do everything, so the app works
   /// as it did before permissions existed.
-  bool get setupMode => users.isEmpty;
+  bool get setupMode => users.isEmpty && !troopAccount;
 
   TroopUser? get current {
     for (final user in users) {
@@ -69,17 +78,20 @@ class PermissionState {
     return null;
   }
 
-  PermissionLevel get level => current?.level ?? PermissionLevel.viewer;
+  PermissionLevel get level =>
+      cloudLevel ?? current?.level ?? PermissionLevel.viewer;
 
   /// Viewers can't edit anything. Editors and Admins can, and so can anyone
   /// who entered the special password.
-  bool get canEdit => setupMode || unlocked || level != PermissionLevel.viewer;
+  bool get canEdit =>
+      setupMode || (unlocked && !troopAccount) || level != PermissionLevel.viewer;
 
   /// Only Admins can change other users' permissions.
   bool get canAdmin => setupMode || level == PermissionLevel.admin;
 
   /// The special password lets a user change their own level.
-  bool get canChangeOwnLevel => setupMode || unlocked || canAdmin;
+  bool get canChangeOwnLevel =>
+      setupMode || (unlocked && !troopAccount) || canAdmin;
 }
 
 /// Users and permission levels, stored on this device.
@@ -91,6 +103,24 @@ class PermissionService {
   static const String _usersKey = 'users';
   static const String _currentKey = 'current_user';
   static const String _passwordKey = 'permission_password';
+
+  static PermissionLevel? _cloudLevel;
+  static String _cloudName = '';
+
+  /// Uses the role from the signed-in troop account, or goes back to this
+  /// device's own users when [level] is null.
+  static void useTroopRole(PermissionLevel? level, {String name = ''}) {
+    _cloudLevel = level;
+    _cloudName = level == null ? '' : name;
+    final now = state.value;
+    state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
+      users: now.users,
+      currentId: now.currentId,
+      hasPassword: now.hasPassword,
+    );
+  }
 
   static final ValueNotifier<PermissionState> state = ValueNotifier(
     const PermissionState(),
@@ -114,6 +144,8 @@ class PermissionService {
       currentId = users.isEmpty ? null : users.first.id;
     }
     state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
       users: users,
       currentId: currentId,
       hasPassword: (prefs.getString(_passwordKey) ?? '').isNotEmpty,
@@ -136,6 +168,8 @@ class PermissionService {
       await prefs.setString(_currentKey, currentId);
     }
     state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
       users: users,
       currentId: currentId,
       unlocked: unlocked ?? state.value.unlocked,
@@ -235,6 +269,8 @@ class PermissionService {
     }
     final now = state.value;
     state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
       users: now.users,
       currentId: now.currentId,
       unlocked: now.unlocked,
@@ -247,6 +283,8 @@ class PermissionService {
     if (!await _matches(password)) return false;
     final now = state.value;
     state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
       users: now.users,
       currentId: now.currentId,
       unlocked: true,
@@ -258,6 +296,8 @@ class PermissionService {
   static void lock() {
     final now = state.value;
     state.value = PermissionState(
+      cloudLevel: _cloudLevel,
+      cloudName: _cloudName,
       users: now.users,
       currentId: now.currentId,
       hasPassword: now.hasPassword,
@@ -265,5 +305,9 @@ class PermissionService {
   }
 
   @visibleForTesting
-  static void reset() => state.value = const PermissionState();
+  static void reset() {
+    _cloudLevel = null;
+    _cloudName = '';
+    state.value = const PermissionState();
+  }
 }

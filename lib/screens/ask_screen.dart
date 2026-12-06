@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/troop_question_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/logo_title.dart';
 
 /// Ask a question about the troop in plain words and get an answer from the
 /// local Ollama model.
@@ -57,7 +58,7 @@ class _AskScreenState extends State<AskScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ask Your Troop')),
+      appBar: AppBar(title: LogoTitle('Ask Your Troop')),
       body: ListView(
         padding: const EdgeInsets.all(8),
         children: [

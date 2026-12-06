@@ -49,3 +49,14 @@ app.*.map.json
 
 # Local sample/scratch data
 /data/
+
+# Firebase deploy cache
+.firebase/
+
+# Rules test packages
+firestore-rules-test/node_modules/
+
+# Firebase emulator logs
+firestore-debug.log
+ui-debug.log
+firebase-debug.log

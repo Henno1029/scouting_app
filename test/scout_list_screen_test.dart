@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scouting_app/scoutList_screen.dart';
+import 'package:scouting_app/screens/scout_list_screen.dart';
 import 'package:scouting_app/services/scout_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

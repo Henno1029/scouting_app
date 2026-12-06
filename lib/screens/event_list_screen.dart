@@ -1,15 +1,22 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../models/event.dart';
 import '../models/event_group.dart';
 import '../services/branding_service.dart';
+import '../services/cloud/cloud_session.dart';
 import '../services/event_service.dart';
+import '../services/ics_service.dart';
 import '../services/permission_service.dart';
 import '../services/year_calendar_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_dates.dart';
 import '../widgets/event_edit_dialog.dart';
+import '../widgets/logo_title.dart';
 
 class EventListScreen extends StatefulWidget {
   const EventListScreen({super.key});
@@ -53,6 +60,14 @@ class _EventListScreenState extends State<EventListScreen> {
   void initState() {
     super.initState();
     _load();
+    // Another leader's change arrived: show it.
+    CloudSession.instance.dataChanged.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    CloudSession.instance.dataChanged.removeListener(_load);
+    super.dispose();
   }
 
   bool get _canEdit => PermissionService.state.value.canEdit;
@@ -235,6 +250,31 @@ class _EventListScreenState extends State<EventListScreen> {
     );
   }
 
+  /// Saves every shown event as a calendar file for Google Calendar,
+  /// Outlook or Apple Calendar.
+  Future<void> _exportCalendar() async {
+    final groups = EventGroup.combine(_displayEvents);
+    if (groups.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No events to export.')));
+      return;
+    }
+    try {
+      await FilePicker.saveFile(
+        fileName: 'troop_calendar.ics',
+        bytes: Uint8List.fromList(utf8.encode(IcsService.build(groups))),
+        mimeType: 'text/calendar',
+        type: FileType.custom,
+        allowedExtensions: ['ics'],
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save the calendar: $error')),
+      );
+    }
+  }
+
   Future<void> _exportPdf() async {
     try {
       final year = _view.year;
@@ -262,12 +302,17 @@ class _EventListScreenState extends State<EventListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calendar'),
+        title: LogoTitle('Calendar'),
         actions: [
           IconButton(
             icon: const Icon(Icons.picture_as_pdf_outlined),
             tooltip: 'Export year PDF',
             onPressed: _exportPdf,
+          ),
+          IconButton(
+            icon: const Icon(Icons.event_available),
+            tooltip: 'Save calendar file (.ics)',
+            onPressed: _exportCalendar,
           ),
           if (_canEdit)
             IconButton(

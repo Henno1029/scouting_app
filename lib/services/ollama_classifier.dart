@@ -5,6 +5,26 @@ import 'package:http/http.dart' as http;
 
 import 'program_grid_parser.dart';
 
+/// One keyword rule: if any pattern matches a title, the event is [type].
+class _TypeRule {
+  final String type;
+  final List<RegExp> patterns;
+
+  /// True for kinds a weekly meeting can turn out to be, such as a Court of
+  /// Honor or a week with no meeting. Other rules (campout, service...) only
+  /// apply to non-meeting events, so a "Klondike Prep" meeting stays a meeting.
+  final bool appliesToMeetings;
+
+  _TypeRule(this.type, List<String> words, {this.appliesToMeetings = false})
+      : patterns = [
+          for (final word in words)
+            RegExp('\\b$word\\b', caseSensitive: false),
+        ];
+
+  bool matches(String title) => patterns.any((p) => p.hasMatch(title));
+}
+
+/// Works out what kind of event something is from keywords in its title.
 class ProgramTypeClassifier {
   static const List<String> allowedTypes = [
     'Meeting',
@@ -19,71 +39,145 @@ class ProgramTypeClassifier {
     'Swim',
     'No Meeting',
     'Advancement',
+    'PLC',
+    'Committee',
     'Other',
   ];
 
-  static String keywordType(String title, String fallback) {
-    final t = title.toLowerCase();
-    if (t.contains('court of honor') || t.contains('coh')) {
-      return 'Court of Honor';
-    }
-    if (t.contains('election') || t.contains('vote') || t.contains('ballot')) {
-      return 'Elections';
-    }
-    if (t.contains('no meeting')) return 'No Meeting';
-    if (t.contains('advancement') ||
-        t.contains('merit badge') ||
-        t.contains('rank advancement') ||
-        t.contains('scout rank')) {
-      return 'Advancement';
-    }
-    if (t.contains('fundraiser') ||
-        t.contains('popcorn') ||
-        t.contains('book sale')) {
-      return 'Fundraiser';
-    }
-    if (t.contains('swim') || t.contains('pool party')) return 'Swim';
-    if (t.contains('camping') ||
-        t.contains('campout') ||
-        t.contains('klondike') ||
-        t.contains('backpacking') ||
-        t.contains('canoe') ||
-        t.contains('kayak') ||
-        t.contains('overnight') ||
-        t.contains('hike')) {
-      return 'Campout';
-    }
-    if (t.contains('service') ||
-        t.contains('cleanup') ||
-        t.contains('food drive') ||
-        t.contains('book drive') ||
-        t.contains('wreaths') ||
-        t.contains('eagle project work') ||
-        t.contains('scouting for food')) {
-      return 'Service Project';
-    }
-    if (t.contains('thanksgiving') ||
-        t.contains('christmas') ||
-        t.contains('new year') ||
-        t.contains('easter') ||
-        t.contains('fourth of july') ||
-        t.contains('july 4') ||
-        t.contains('memorial day') ||
-        t.contains('labor day') ||
-        t.contains('veterans') ||
-        t.contains('mlk')) {
-      return 'Holiday';
+  /// Checked in order; the first match wins. "No meeting" comes first so
+  /// "No meeting - Thanksgiving" is a week off, not a holiday event.
+  static final List<_TypeRule> _rules = [
+    _TypeRule('No Meeting', [
+      r'no (troop |scout |regular )?meetings?',
+      r'cancell?ed',
+      r'meeting cancell?ed',
+      r'no scouts',
+      r'dark',
+      r'(spring|winter|fall|summer|school) break',
+      r'off week',
+      r'week off',
+    ], appliesToMeetings: true),
+    _TypeRule('Court of Honor', [
+      r'court of honou?r',
+      r'coh',
+      r'eagle (court|ceremony)',
+      r'awards? (night|ceremony|banquet)',
+      r'blue and gold',
+    ], appliesToMeetings: true),
+    _TypeRule('Elections', [
+      r'elections?',
+      r'vote',
+      r'voting',
+      r'ballots?',
+    ], appliesToMeetings: true),
+    _TypeRule('Advancement', [
+      r'boards? of review',
+      r'bors?',
+      r'scoutmaster conferences?',
+      r'sm conferences?',
+      r'advancement night',
+      r'rank advancement',
+      r'merit badge (night|day|college|university|clinic|fair)',
+    ], appliesToMeetings: true),
+    _TypeRule('PLC', [
+      r'plc',
+      r'patrol leaders.? council',
+      r'green bar',
+    ], appliesToMeetings: true),
+    _TypeRule('Committee', [
+      r'committee( meeting)?',
+      r'parent meeting',
+    ], appliesToMeetings: true),
+    _TypeRule('Holiday', [
+      r'thanksgiving',
+      r'christmas',
+      r'new years?',
+      r'easter',
+      r'fourth of july',
+      r'july 4(th)?',
+      r'independence day',
+      r'memorial day',
+      r'labor day',
+      r'veterans day',
+      r'mlk( day)?',
+      r'martin luther king',
+      r'presidents.? day',
+      r'halloween',
+      r'ash wednesday',
+      r'good friday',
+    ], appliesToMeetings: true),
+    _TypeRule('Fundraiser', [
+      r'fundraisers?',
+      r'fund ?raising',
+      r'popcorn',
+      r'book sale',
+      r'car wash',
+      r'wreaths? sales?',
+      r'pancake breakfast',
+      r'spaghetti dinner',
+    ]),
+    _TypeRule('Swim', [r'swim(ming)?', r'swim tests?', r'pool party']),
+    _TypeRule('Campout', [
+      r'camping',
+      r'camp ?outs?',
+      r'klondike',
+      r'backpack(ing)?',
+      r'canoe(ing)?',
+      r'kayak(ing)?',
+      r'overnight',
+      r'camporee',
+      r'summer camp',
+      r'high adventure',
+      r'hike',
+      r'hiking',
+    ]),
+    _TypeRule('Service Project', [
+      r'service( project)?',
+      r'clean ?up',
+      r'food drive',
+      r'book drive',
+      r'wreaths across america',
+      r'eagle project( work)?',
+      r'scouting for food',
+      r'flag (retirement|ceremony)',
+    ]),
+  ];
+
+  /// The kind of event [title] describes, or [fallback] if no keyword
+  /// matches. With [meetingKindsOnly], only kinds a weekly meeting can turn
+  /// out to be are considered.
+  static String keywordType(
+    String title,
+    String fallback, {
+    bool meetingKindsOnly = false,
+  }) {
+    for (final rule in _rules) {
+      if (meetingKindsOnly && !rule.appliesToMeetings) continue;
+      if (rule.matches(title)) return rule.type;
     }
     return fallback;
+  }
+
+  /// Keeps a type someone chose on purpose, and fills in one from keywords
+  /// when it's blank or a general one like Meeting or Event.
+  static String classify(String title, String type) {
+    final current = type.trim();
+    final general = current.isEmpty ||
+        const {'meeting', 'event', 'other', 'special event'}
+            .contains(current.toLowerCase());
+    if (!general) return current;
+    final found = keywordType(
+      title,
+      current.isEmpty ? 'Event' : current,
+      meetingKindsOnly: current.toLowerCase() == 'meeting',
+    );
+    return current.isEmpty && found == 'Event' ? '' : found;
   }
 
   static List<ProgramEventDraft> applyKeywords(List<ProgramEventDraft> drafts) {
     return [
       for (final draft in drafts)
-        if (draft.type.trim().toLowerCase() == 'meeting')
-          draft
-        else
-          draft.copyWith(type: keywordType(draft.title, draft.type)),
+        draft.copyWith(type: classify(draft.title, draft.type)),
     ];
   }
 }
