@@ -327,7 +327,10 @@ class _AccountScreenState extends State<AccountScreen> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(switch (status.phase) {
+                    SyncPhase.synced when status.message.isNotEmpty =>
+                      status.message,
                     SyncPhase.synced => 'Up to date',
+                    SyncPhase.syncing when sync.familyMode => 'Loading...',
                     SyncPhase.syncing => 'Saving changes...',
                     SyncPhase.error => 'Couldn\'t sync: ${status.message}',
                     SyncPhase.off => 'Not syncing',
@@ -336,12 +339,25 @@ class _AccountScreenState extends State<AccountScreen> {
               ],
             ),
           ),
-        if (troop.role == PermissionLevel.viewer)
+        if (troop.role == PermissionLevel.viewer && troop.seesAll)
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
               'As a Viewer you can see everything but not change it. Ask an '
               'Admin for Editor access.',
+              style: TextStyle(fontSize: 12, color: AppTheme.scoutingWarmGray),
+            ),
+          ),
+        if (!troop.seesAll)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              troop.relation == MemberRelation.leader
+                  ? 'You see only the calendar until an Admin confirms '
+                        "you're an adult leader."
+                  : 'You see the calendar and only your own '
+                        "${troop.scouts.length == 1 ? "Scout's" : "Scouts'"} "
+                        'records. Ask an Admin if a Scout is missing.',
               style: TextStyle(fontSize: 12, color: AppTheme.scoutingWarmGray),
             ),
           ),

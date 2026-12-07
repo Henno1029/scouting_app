@@ -8,6 +8,10 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'models/event_group.dart';
+import 'screens/health_forms_screen.dart';
+import 'screens/leader_guide_screen.dart';
+import 'screens/patrol_points_screen.dart';
+import 'screens/skit_screen.dart';
 import 'screens/account_screen.dart';
 import 'screens/ask_screen.dart';
 import 'screens/badge_planner_screen.dart';
@@ -106,6 +110,10 @@ class TroopApp extends StatelessWidget {
         "/reviewReady": (context) => const ReviewReadyScreen(),
         "/eagle": (context) => const EagleProjectsScreen(),
         "/gear": (context) => const GearScreen(),
+        "/leaderGuide": (context) => const LeaderGuideScreen(),
+        "/patrolPoints": (context) => const PatrolPointsScreen(),
+        "/healthForms": (context) => const HealthFormsScreen(),
+        "/skits": (context) => const SkitScreen(),
         "/branding": (context) => BrandingScreen(),
         "/import": (context) => ImportScreen(),
       },

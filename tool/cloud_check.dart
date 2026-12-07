@@ -78,7 +78,10 @@ Future<void> scenario() async {
   final troop = await leader.createTroop('Troop 9999');
   check(troop.role == PermissionLevel.admin, 'the creator is Admin');
   check(troop.joinCode.length == 10, 'a 10-character join code');
-  check((await leader.myTroop())?.id == troop.id, 'the account remembers its troop');
+  check(
+    (await leader.myTroop())?.id == troop.id,
+    'the account remembers its troop',
+  );
 
   final big = 's:${'x' * 700000}';
   await leader.write(troop.id, 'import_advancement', big);
@@ -88,62 +91,122 @@ Future<void> scenario() async {
   check(all['import_advancement'] == big, 'a 700,000-character value in parts');
   check(all['a/b key'] == 'i:5', 'a key with a slash');
   await leader.write(troop.id, 'import_advancement', 's:short');
-  check((await leader.readAll(troop.id))['import_advancement'] == 's:short',
-      'a shorter value replaces a longer one');
+  check(
+    (await leader.readAll(troop.id))['import_advancement'] == 's:short',
+    'a shorter value replaces a longer one',
+  );
 
   await parent.createAccount('parent$run@example.com', 'secret123', 'Parent');
   check(await parent.myTroop() == null, 'a new account has no troop');
   await refused(parent.joinTroop('WRONGCODE1'), 'a wrong join code is refused');
   final joined = await parent.joinTroop(troop.joinCode.toLowerCase());
-  check(joined.id == troop.id && joined.role == PermissionLevel.viewer,
-      'the right code joins as a Viewer');
-  check((await parent.readAll(troop.id))['scouts'] == 's:[{"name":"Alex"}]',
-      'the Viewer sees the troop\'s scouts');
-  await refused(parent.write(troop.id, 'scouts', 's:hacked'),
-      'a Viewer can\'t change data');
+  check(
+    joined.id == troop.id && joined.role == PermissionLevel.viewer,
+    'the right code joins as a Viewer',
+  );
   await refused(
-      parent.setRole(troop.id, parent.currentUser!.uid, PermissionLevel.admin),
-      'a Viewer can\'t make themselves Admin');
+    parent.readAll(troop.id),
+    'a new member can\'t read the whole troop',
+  );
+  await refused(
+    parent.members(troop.id),
+    'a new member can\'t list the members',
+  );
+  final uid = parent.currentUser!.uid;
+  await parent.setRelation(troop.id, uid, MemberRelation.parent, ['Alex']);
+  await refused(
+    parent.setRelation(
+      troop.id,
+      uid,
+      MemberRelation.leader,
+      const [],
+      byAdmin: true,
+    ),
+    'a member can\'t confirm themselves as a leader',
+  );
+  await leader.writeRoster(troop.id, ['Alex', 'Sam']);
+  check(
+    (await parent.readRoster(troop.id)).length == 2,
+    'a new member reads the names to pick from',
+  );
+  final copy = 'x' * 30000;
+  await leader.writeFamily(troop.id, uid, copy);
+  check(
+    await parent.readFamily(troop.id, uid) == copy,
+    'a parent reads their own copy, in parts',
+  );
+  await refused(
+    parent.writeFamily(troop.id, uid, '{}'),
+    'a parent can\'t write their own copy',
+  );
+  await refused(
+    parent.write(troop.id, 'scouts', 's:hacked'),
+    'a Viewer can\'t change data',
+  );
+  await refused(
+    parent.setRole(troop.id, parent.currentUser!.uid, PermissionLevel.admin),
+    'a Viewer can\'t make themselves Admin',
+  );
 
   final seen = parent
-      .watch(troop.id)
-      .expand((changes) => changes)
-      .firstWhere((value) => value.key == 'events');
-  await leader.write(troop.id, 'events', 's:[{"id":"e1"}]');
-  check((await seen.timeout(const Duration(seconds: 20))).text ==
-      's:[{"id":"e1"}]', 'the Viewer sees the leader\'s change live');
+      .watchFamily(troop.id, uid)
+      .firstWhere((text) => text == '{"events":"s:[]"}');
+  await leader.writeFamily(troop.id, uid, '{"events":"s:[]"}');
+  await seen.timeout(const Duration(seconds: 20));
+  log.add('ok   the parent sees their copy change live');
 
   final promoted = parent
-      .watchRole(troop.id)
-      .firstWhere((role) => role == PermissionLevel.editor);
-  check((await leader.members(troop.id)).length == 2, 'the Admin sees 2 members');
-  await leader.setRole(troop.id, parent.currentUser!.uid, PermissionLevel.editor);
+      .watchMe(troop.id)
+      .firstWhere((me) => me?.role == PermissionLevel.editor);
+  check(
+    (await leader.members(troop.id)).length == 2,
+    'the Admin sees 2 members',
+  );
+  await leader.setRole(
+    troop.id,
+    parent.currentUser!.uid,
+    PermissionLevel.editor,
+  );
   await promoted.timeout(const Duration(seconds: 20));
   log.add('ok   the new role arrives live');
   await parent.write(troop.id, 'scouts', 's:[{"name":"Alex"},{"name":"Sam"}]');
-  check((await leader.readAll(troop.id))['scouts'] ==
-      's:[{"name":"Alex"},{"name":"Sam"}]', 'an Editor\'s change reaches the Admin');
+  check(
+    (await leader.readAll(troop.id))['scouts'] ==
+        's:[{"name":"Alex"},{"name":"Sam"}]',
+    'an Editor\'s change reaches the Admin',
+  );
 
-  await stranger.createAccount('stranger$run@example.com', 'secret123', 'Stranger');
-  await refused(stranger.readAll(troop.id), 'an outsider can\'t read the troop');
+  await stranger.createAccount(
+    'stranger$run@example.com',
+    'secret123',
+    'Stranger',
+  );
+  await refused(
+    stranger.readAll(troop.id),
+    'an outsider can\'t read the troop',
+  );
   await refused(stranger.members(troop.id), 'an outsider can\'t list members');
 
-  final removed =
-      parent.watchRole(troop.id).firstWhere((role) => role == null);
+  final removed = parent.watchMe(troop.id).firstWhere((me) => me == null);
   await leader.removeMember(troop.id, parent.currentUser!.uid);
   await removed.timeout(const Duration(seconds: 20));
   await refused(parent.readAll(troop.id), 'a removed member loses access');
 
   await leader.delete(troop.id, 'a/b key');
-  check(!(await leader.readAll(troop.id)).containsKey('a/b key'),
-      'deleting removes the value');
+  check(
+    !(await leader.readAll(troop.id)).containsKey('a/b key'),
+    'deleting removes the value',
+  );
 
   await leader.signOut();
-  await refused(leader.signIn('leader$run@example.com', 'wrong-pass'),
-      'a wrong password gets a plain message');
   await refused(
-      leader.createAccount('leader$run@example.com', 'secret123', 'Again'),
-      'a reused email gets a plain message');
+    leader.signIn('leader$run@example.com', 'wrong-pass'),
+    'a wrong password gets a plain message',
+  );
+  await refused(
+    leader.createAccount('leader$run@example.com', 'secret123', 'Again'),
+    'a reused email gets a plain message',
+  );
 }
 
 Future<void> main() async {
@@ -155,16 +218,18 @@ Future<void> main() async {
   } catch (error) {
     result = 'FAIL: $error';
   }
-  runApp(MaterialApp(
-    title: result,
-    home: Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(result, style: const TextStyle(fontSize: 24)),
-          for (final line in log) Text(line),
-        ],
+  runApp(
+    MaterialApp(
+      title: result,
+      home: Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(result, style: const TextStyle(fontSize: 24)),
+            for (final line in log) Text(line),
+          ],
+        ),
       ),
     ),
-  ));
+  );
 }

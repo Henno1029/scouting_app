@@ -8,10 +8,25 @@ void main() {
 
   test('year calendar PDF bytes are generated', () async {
     final events = [
-      Event(id: 'e1', title: 'Troop Meeting', date: DateTime(2027, 1, 6), type: 'Meeting'),
-      Event(id: 'e2', title: 'Campout', date: DateTime(2027, 3, 12), type: 'Campout'),
-      Event(id: 'e3', title: 'Summer Camp',
-          date: DateTime(2027, 7, 1), type: 'Event', location: 'Camp'),
+      Event(
+        id: 'e1',
+        title: 'Troop Meeting',
+        date: DateTime(2027, 1, 6),
+        type: 'Meeting',
+      ),
+      Event(
+        id: 'e2',
+        title: 'Campout',
+        date: DateTime(2027, 3, 12),
+        type: 'Campout',
+      ),
+      Event(
+        id: 'e3',
+        title: 'Summer Camp',
+        date: DateTime(2027, 7, 1),
+        type: 'Event',
+        location: 'Camp',
+      ),
     ];
     final bytes = await YearCalendarPdfService.buildYearCalendar(
       year: 2027,

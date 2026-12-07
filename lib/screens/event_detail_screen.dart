@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -19,7 +18,11 @@ import '../services/scout_service.dart';
 import '../services/sign_in_sheet_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/event_edit_dialog.dart';
+import '../widgets/event_health_forms_warning.dart';
 import '../widgets/event_paperwork_card.dart';
+import '../widgets/event_weather_card.dart';
+import 'campfire_program_screen.dart';
+import 'packing_list_screen.dart';
 import 'duty_roster_screen.dart';
 import 'meal_plan_screen.dart';
 import '../widgets/load_error.dart';
@@ -166,9 +169,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               padding: const EdgeInsets.all(8),
               children: [
                 _buildInfoCard(),
+                if (!_group.first.isMeeting)
+                  EventWeatherCard(group: _group, canEdit: canEdit),
                 _buildAttendanceCard(canEdit),
+                if (canEdit && !_group.first.isMeeting)
+                  EventHealthFormsWarning(group: _group, going: _present),
                 EventPaperworkCard(
                   eventId: _group.id,
+                  group: _group,
                   scouts: [for (final scout in _scouts) scout.name],
                   going: _present,
                   canEdit: canEdit,
@@ -341,6 +349,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     ];
     return ticked.isEmpty ? _roster.values.toList() : ticked;
   }
+
+  /// Campouts and hikes get a packing list.
+  bool get _needsPacking =>
+      _isCampout || _group.first.type.toLowerCase().contains('hike');
 
   bool get _isCampout {
     final type = _group.first.type.toLowerCase().replaceAll(' ', '');
@@ -531,6 +543,34 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     onPressed: _openDutyRoster,
                     icon: const Icon(Icons.assignment_ind_outlined),
                     label: const Text('Duty roster'),
+                  ),
+                if (_isCampout)
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CampfireProgramScreen(
+                          group: _group,
+                          patrols: [
+                            for (final patrol in _patrolsGoing.keys)
+                              if (patrol != 'No patrol') patrol,
+                          ],
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.local_fire_department_outlined),
+                    label: const Text('Campfire program'),
+                  ),
+                if (_needsPacking)
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PackingListScreen(group: _group),
+                      ),
+                    ),
+                    icon: const Icon(Icons.backpack_outlined),
+                    label: const Text('Packing list'),
                   ),
                 OutlinedButton.icon(
                   onPressed: () =>

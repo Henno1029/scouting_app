@@ -25,12 +25,14 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(home: screen));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('damaged data shows a message, not an endless spinner',
-      (WidgetTester tester) async {
+  testWidgets('damaged data shows a message, not an endless spinner', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'scouts': '[{"name":"Alex Tester"}]',
       'import_advancement': 'this is not valid saved data',
@@ -44,8 +46,9 @@ void main() {
     expect(find.byType(LoadError), findsOneWidget);
   });
 
-  testWidgets('scouts saved with odd values still load',
-      (WidgetTester tester) async {
+  testWidgets('scouts saved with odd values still load', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'scouts': jsonEncode([
         {'name': 'Alex Tester', 'rank': null, 'patrol': 'Fox', 'age': 12},
@@ -71,12 +74,17 @@ void main() {
     expect(const PatrolEmblem('fox', '***').bytes, isEmpty);
   });
 
-  testWidgets('Add Event from a day starts on that day',
-      (WidgetTester tester) async {
+  testWidgets('Add Event from a day starts on that day', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'events': jsonEncode([
-        Event(id: 'e', title: 'Summer Camp', type: 'Campout', date: DateTime(2099, 6, 15))
-            .toJson(),
+        Event(
+          id: 'e',
+          title: 'Summer Camp',
+          type: 'Campout',
+          date: DateTime(2099, 6, 15),
+        ).toJson(),
       ]),
     });
     await pump(tester, const EventListScreen());
@@ -105,9 +113,17 @@ void main() {
 
   test('PDFs embed a font that can draw accented and other letters', () async {
     final bytes = await CalculationPdfService.build(
-      event: Event(id: 'e', title: 'Fall Camp', type: 'Campout', date: DateTime(2099, 10, 2)),
+      event: Event(
+        id: 'e',
+        title: 'Fall Camp',
+        type: 'Campout',
+        date: DateTime(2099, 10, 2),
+      ),
       results: [
-        ScoutRequirements(const ScoutProgress(name: 'Łukasz Núñez Тест'), const []),
+        ScoutRequirements(
+          const ScoutProgress(name: 'Łukasz Núñez Тест'),
+          const [],
+        ),
       ],
       troopName: 'Troop 000',
     );
@@ -116,7 +132,12 @@ void main() {
 
   test('Event Detail groups survive a single-day event', () {
     final group = EventGroup([
-      Event(id: 'e', title: 'Night', type: 'Meeting', date: DateTime(2099, 1, 1)),
+      Event(
+        id: 'e',
+        title: 'Night',
+        type: 'Meeting',
+        date: DateTime(2099, 1, 1),
+      ),
     ]);
     expect(group.isMultiDay, isFalse);
   });

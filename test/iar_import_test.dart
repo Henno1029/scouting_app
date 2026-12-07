@@ -45,34 +45,40 @@ void main() {
       expect(record['memberId'], '12972470');
     }
     expect(
-      records.any((r) => r['advancementType'] == 'Rank' &&
-          r['advancement'] == 'Life'),
+      records.any(
+        (r) => r['advancementType'] == 'Rank' && r['advancement'] == 'Life',
+      ),
       isTrue,
       reason: 'Life rank header row should be present',
     );
     expect(
-      records.any((r) => r['advancementType'] == 'Merit Badge' &&
-          r['advancement'] == 'First Aid'),
+      records.any(
+        (r) =>
+            r['advancementType'] == 'Merit Badge' &&
+            r['advancement'] == 'First Aid',
+      ),
       isTrue,
       reason: 'First Aid badge should be present',
     );
     expect(
-      records.any((r) => r['advancementType'] == 'Merit Badge' &&
-          r['advancement'] == 'Chess'),
+      records.any(
+        (r) =>
+            r['advancementType'] == 'Merit Badge' &&
+            r['advancement'] == 'Chess',
+      ),
       isTrue,
       reason: 'extra badge Chess should be present',
     );
     expect(
       records.every(
-          (r) => r['dateCompleted'] == null || r['dateCompleted']!.isEmpty),
+        (r) => r['dateCompleted'] == null || r['dateCompleted']!.isEmpty,
+      ),
       isNot(true),
       reason: 'incomplete/percentage dates should be skipped',
     );
 
-    final first = await CsvImportService.save(
-        target, 'iar_test.csv', records);
-    final second = await CsvImportService.save(
-        target, 'iar_test.csv', records);
+    final first = await CsvImportService.save(target, 'iar_test.csv', records);
+    final second = await CsvImportService.save(target, 'iar_test.csv', records);
 
     final prefs = await SharedPreferences.getInstance();
     final stored = await CsvImportService.load('import_advancement');

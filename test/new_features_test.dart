@@ -24,17 +24,23 @@ import 'package:scouting_app/services/troop_stats_service.dart';
 import 'package:scouting_app/utils/app_dates.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Map<String, String> row(String first, String last, String type, String title,
-        {String id = '', String middle = '', String date = '01/02/2026'}) =>
-    {
-      'memberId': id,
-      'firstName': first,
-      'middleName': middle,
-      'lastName': last,
-      'advancementType': type,
-      'advancement': title,
-      'dateCompleted': date,
-    };
+Map<String, String> row(
+  String first,
+  String last,
+  String type,
+  String title, {
+  String id = '',
+  String middle = '',
+  String date = '01/02/2026',
+}) => {
+  'memberId': id,
+  'firstName': first,
+  'middleName': middle,
+  'lastName': last,
+  'advancementType': type,
+  'advancement': title,
+  'dateCompleted': date,
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,8 +69,10 @@ void main() {
       expect(prefs.getDouble('ratio'), 1.5);
       expect(prefs.getStringList('branding_patrol_names'), ['Fox', 'Hawk']);
       expect(prefs.getString('stray'), isNull);
-      expect(BackupService.fileName(DateTime(2026, 3, 4)),
-          'troop_backup_2026-03-04.json');
+      expect(
+        BackupService.fileName(DateTime(2026, 3, 4)),
+        'troop_backup_2026-03-04.json',
+      );
     });
 
     test('a file that is not a backup changes nothing', () async {
@@ -100,8 +108,10 @@ void main() {
 
     test('member ID wins, so a renamed scout keeps their records', () async {
       final index = await AdvancementIndex.load();
-      expect(index.advancements('Sam New Name', memberId: '200').single.title,
-          'Cooking MB');
+      expect(
+        index.advancements('Sam New Name', memberId: '200').single.title,
+        'Cooking MB',
+      );
       expect(index.advancements('Sam New Name'), isEmpty);
     });
 
@@ -123,8 +133,14 @@ void main() {
       '300,Original,Name,Fox,2013-03-14\n'
       '301,Jo,Tester,Hawk,4/2/2014\n',
     );
-    await CsvImportService.save(target, 'roster.csv',
-        CsvImportService.apply(table, CsvImportService.autoMap(target, table.headers)));
+    await CsvImportService.save(
+      target,
+      'roster.csv',
+      CsvImportService.apply(
+        table,
+        CsvImportService.autoMap(target, table.headers),
+      ),
+    );
     final scouts = await ScoutService.load();
     expect(scouts.length, 2);
     expect(scouts.first['name'], 'Renamed Scout');
@@ -148,7 +164,9 @@ void main() {
         progress: const ScoutProgress(
           name: 'Alex',
           rank: 'Tenderfoot',
-          completed: {'Second Class': {'1a', '2'}},
+          completed: {
+            'Second Class': {'1a', '2'},
+          },
         ),
         advancements: const [],
         birthday: DateTime(2013, 3, 14),
@@ -178,8 +196,9 @@ void main() {
       expect(progress.badgesNeeded, 6);
       expect(progress.eagleRequiredEarned, 3);
       expect(progress.eagleRequiredNeeded, 4);
-      final emergency = progress.eagleSlots
-          .firstWhere((slot) => slot.options.contains('Lifesaving'));
+      final emergency = progress.eagleSlots.firstWhere(
+        (slot) => slot.options.contains('Lifesaving'),
+      );
       expect(emergency.earnedWith, 'Lifesaving');
     });
 
@@ -195,10 +214,20 @@ void main() {
   group('attendance', () {
     final camp = EventGroup([
       for (final day in [2, 3, 4])
-        Event(id: 'c$day', title: 'Fall Camp', type: 'Campout', date: DateTime(2026, 10, day)),
+        Event(
+          id: 'c$day',
+          title: 'Fall Camp',
+          type: 'Campout',
+          date: DateTime(2026, 10, day),
+        ),
     ]);
     final service = EventGroup([
-      Event(id: 's', title: 'Park Cleanup', type: 'Service Project', date: DateTime(2026, 9, 19)),
+      Event(
+        id: 's',
+        title: 'Park Cleanup',
+        type: 'Service Project',
+        date: DateTime(2026, 9, 19),
+      ),
     ]);
 
     setUp(() {
@@ -208,40 +237,55 @@ void main() {
           {'name': 'Sam Tester', 'rank': 'Scout'},
         ]),
         'import_activity': jsonEncode([
-          {'scoutName': 'Alex Tester', 'date': '1/5/2026', 'activity': 'Hiking', 'event': 'Imported', 'miles': '4'},
+          {
+            'scoutName': 'Alex Tester',
+            'date': '1/5/2026',
+            'activity': 'Hiking',
+            'event': 'Imported',
+            'miles': '4',
+          },
         ]),
       });
     });
 
-    test('saving fills the activity report, and saving again replaces it',
-        () async {
-      await AttendanceService.save(camp, {'Alex Tester', 'Sam Tester'});
-      await AttendanceService.save(service, {'Alex Tester'}, hours: '3');
-      var stats = await TroopStatsService.build(
-          since: DateTime(2026, 1, 1), now: DateTime(2026, 11, 7));
-      expect(stats.campouts, 1);
-      expect(stats.troopCampingNights, 2);
-      expect(stats.scoutCampingNights, 4);
-      expect(stats.serviceHours, 3);
-      expect(stats.hikingMiles, 4, reason: 'imported rows are kept');
+    test(
+      'saving fills the activity report, and saving again replaces it',
+      () async {
+        await AttendanceService.save(camp, {'Alex Tester', 'Sam Tester'});
+        await AttendanceService.save(service, {'Alex Tester'}, hours: '3');
+        var stats = await TroopStatsService.build(
+          since: DateTime(2026, 1, 1),
+          now: DateTime(2026, 11, 7),
+        );
+        expect(stats.campouts, 1);
+        expect(stats.troopCampingNights, 2);
+        expect(stats.scoutCampingNights, 4);
+        expect(stats.serviceHours, 3);
+        expect(stats.hikingMiles, 4, reason: 'imported rows are kept');
 
-      await AttendanceService.save(camp, {'Sam Tester'});
-      stats = await TroopStatsService.build(
-          since: DateTime(2026, 1, 1), now: DateTime(2026, 11, 7));
-      expect(stats.scoutCampingNights, 2);
-      expect((await AttendanceService.load(camp.id)).scouts, {'Sam Tester'});
-      expect((await AttendanceService.load(service.id)).hours, '3');
+        await AttendanceService.save(camp, {'Sam Tester'});
+        stats = await TroopStatsService.build(
+          since: DateTime(2026, 1, 1),
+          now: DateTime(2026, 11, 7),
+        );
+        expect(stats.scoutCampingNights, 2);
+        expect((await AttendanceService.load(camp.id)).scouts, {'Sam Tester'});
+        expect((await AttendanceService.load(service.id)).hours, '3');
 
-      await AttendanceService.save(camp, {});
-      expect((await AttendanceService.load(camp.id)).scouts, isEmpty);
-    });
+        await AttendanceService.save(camp, {});
+        expect((await AttendanceService.load(camp.id)).scouts, isEmpty);
+      },
+    );
 
-    testWidgets('Event Detail shows the event and saves who came',
-        (WidgetTester tester) async {
+    testWidgets('Event Detail shows the event and saves who came', (
+      WidgetTester tester,
+    ) async {
       tester.view.physicalSize = const Size(1000, 2000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(home: EventDetailScreen(group: camp)));
+      await tester.pumpWidget(
+        MaterialApp(home: EventDetailScreen(group: camp)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('10/2 to 10/4/2026'), findsOneWidget);
@@ -252,7 +296,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Saved attendance for 1 scout'), findsOneWidget);
-      final saved = (await tester.runAsync(() => AttendanceService.load(camp.id)))!;
+      final saved = (await tester.runAsync(
+        () => AttendanceService.load(camp.id),
+      ))!;
       expect(saved.scouts, {'Sam Tester'});
     });
   });
@@ -289,8 +335,9 @@ void main() {
       expect(state.canEdit, isFalse);
       expect(state.canAdmin, isFalse);
       await expectLater(
-          PermissionService.addUser('Sneaky', PermissionLevel.admin),
-          throwsStateError);
+        PermissionService.addUser('Sneaky', PermissionLevel.admin),
+        throwsStateError,
+      );
 
       expect(await PermissionService.unlock('wrong'), isFalse);
       expect(await PermissionService.unlock('campfire'), isTrue);
@@ -302,8 +349,9 @@ void main() {
       await PermissionService.setLevel(parent.id, PermissionLevel.editor);
       final leader = PermissionService.state.value.users.first;
       await expectLater(
-          PermissionService.setLevel(leader.id, PermissionLevel.viewer),
-          throwsStateError);
+        PermissionService.setLevel(leader.id, PermissionLevel.viewer),
+        throwsStateError,
+      );
     });
 
     test('a viewer needs the password to switch to an Admin', () async {
@@ -314,19 +362,27 @@ void main() {
       await PermissionService.selectUser(users.last.id);
 
       expect(await PermissionService.selectUser(users.first.id), isFalse);
-      expect(await PermissionService.selectUser(users.first.id, password: 'campfire'),
-          isTrue);
+      expect(
+        await PermissionService.selectUser(
+          users.first.id,
+          password: 'campfire',
+        ),
+        isTrue,
+      );
     });
 
     test('there is always at least one Admin', () async {
       await PermissionService.addUser('Leader', PermissionLevel.admin);
       final leader = PermissionService.state.value.users.single;
       await expectLater(
-          PermissionService.setLevel(leader.id, PermissionLevel.editor),
-          throwsStateError);
+        PermissionService.setLevel(leader.id, PermissionLevel.editor),
+        throwsStateError,
+      );
       await PermissionService.addUser('Helper', PermissionLevel.editor);
       await expectLater(
-          PermissionService.removeUser(leader.id), throwsStateError);
+        PermissionService.removeUser(leader.id),
+        throwsStateError,
+      );
     });
 
     test('users and the current user are remembered', () async {
@@ -339,8 +395,9 @@ void main() {
       expect(PermissionService.state.value.current!.name, 'Parent');
     });
 
-    testWidgets('a viewer sees no way to add or delete scouts',
-        (WidgetTester tester) async {
+    testWidgets('a viewer sees no way to add or delete scouts', (
+      WidgetTester tester,
+    ) async {
       tester.view.physicalSize = const Size(1000, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -354,7 +411,8 @@ void main() {
         await PermissionService.addUser('Leader', PermissionLevel.admin);
         await PermissionService.addUser('Parent', PermissionLevel.viewer);
         await PermissionService.selectUser(
-            PermissionService.state.value.users.last.id);
+          PermissionService.state.value.users.last.id,
+        );
       });
       await tester.pumpWidget(MaterialApp(home: ScoutListScreen()));
       await tester.pumpAndSettle();
@@ -379,10 +437,15 @@ void main() {
           row('Sam', 'Tester', 'Swimming Merit Badge Requirements', '1 Safety'),
         ]),
       });
-      final plan =
-          await BadgePlannerService.plan(['Archery', 'swimming', 'Archery ']);
-      expect(BadgePlannerService.parseList('Archery, swimming\nArchery '),
-          ['Archery', 'swimming']);
+      final plan = await BadgePlannerService.plan([
+        'Archery',
+        'swimming',
+        'Archery ',
+      ]);
+      expect(BadgePlannerService.parseList('Archery, swimming\nArchery '), [
+        'Archery',
+        'swimming',
+      ]);
       final swimming = plan.first;
       expect(swimming.badge, 'swimming');
       expect(swimming.eagleRequired, isTrue);
@@ -398,10 +461,18 @@ void main() {
       since: DateTime(2026),
       until: DateTime(2026, 11, 7),
       scouts: [
-        ScoutStats(name: 'A', patrol: 'Big', ranks: [EarnedItem('Scout', DateTime(2026))]),
+        ScoutStats(
+          name: 'A',
+          patrol: 'Big',
+          ranks: [EarnedItem('Scout', DateTime(2026))],
+        ),
         const ScoutStats(name: 'B', patrol: 'Big'),
         const ScoutStats(name: 'C', patrol: 'Big'),
-        ScoutStats(name: 'D', patrol: 'Small', meritBadges: [EarnedItem('Chess', DateTime(2026))]),
+        ScoutStats(
+          name: 'D',
+          patrol: 'Small',
+          meritBadges: [EarnedItem('Chess', DateTime(2026))],
+        ),
         const ScoutStats(name: 'E'),
       ],
     );
@@ -414,26 +485,39 @@ void main() {
     setUp(() {
       SharedPreferences.setMockInitialValues({
         'scouts': jsonEncode([
-          {'name': 'Alex Tester', 'rank': 'Scout', 'patrol': 'Fox', 'birthday': '2013-03-14'},
+          {
+            'name': 'Alex Tester',
+            'rank': 'Scout',
+            'patrol': 'Fox',
+            'birthday': '2013-03-14',
+          },
         ]),
         'import_advancement': jsonEncode([
           row('Alex', 'Tester', 'Merit Badges', 'Camping MB'),
         ]),
         'events': jsonEncode([
-          Event(id: 'e', title: 'Fall Camp', type: 'Campout', date: DateTime(2026, 11, 20)).toJson(),
+          Event(
+            id: 'e',
+            title: 'Fall Camp',
+            type: 'Campout',
+            date: DateTime(2026, 11, 20),
+          ).toJson(),
         ]),
       });
     });
 
     test('the summary covers scouts, badges and the calendar', () async {
-      final summary =
-          await TroopQuestionService.troopSummary(now: DateTime(2026, 11, 7));
+      final summary = await TroopQuestionService.troopSummary(
+        now: DateTime(2026, 11, 7),
+      );
       expect(summary, contains('Alex Tester'));
       expect(summary, contains('patrol: Fox'));
       expect(summary, contains('age: 13'));
       expect(summary, contains('merit badges earned (1): Camping'));
-      expect(summary,
-          contains('- Swimming or Hiking or Cycling (1): Alex Tester'));
+      expect(
+        summary,
+        contains('- Swimming or Hiking or Cycling (1): Alex Tester'),
+      );
       expect(summary, contains('- Camping (1): Alex Tester'));
       expect(summary, contains('- Scout (1): Alex Tester'));
       expect(summary, contains('- Alex Tester: '));
@@ -445,11 +529,16 @@ void main() {
       final service = TroopQuestionService(
         client: MockClient((request) async {
           sent = request;
-          return http.Response(jsonEncode({'response': ' Alex needs it. '}), 200);
+          return http.Response(
+            jsonEncode({'response': ' Alex needs it. '}),
+            200,
+          );
         }),
       );
-      expect(await service.ask('Who needs Swimming?', summary: 'DATA'),
-          'Alex needs it.');
+      expect(
+        await service.ask('Who needs Swimming?', summary: 'DATA'),
+        'Alex needs it.',
+      );
       expect(sent.url.host, 'localhost');
       final body = jsonDecode(sent.body);
       expect(body['think'], isFalse);
@@ -465,17 +554,25 @@ void main() {
     });
 
     testWidgets('the screen shows the answer', (WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: AskScreen(
-          service: TroopQuestionService(
-            client: MockClient((_) async =>
-                http.Response(jsonEncode({'response': 'Alex is closest.'}), 200)),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AskScreen(
+            service: TroopQuestionService(
+              client: MockClient(
+                (_) async => http.Response(
+                  jsonEncode({'response': 'Alex is closest.'}),
+                  200,
+                ),
+              ),
+            ),
           ),
         ),
-      ));
+      );
       await tester.enterText(find.byType(TextField), 'Who is closest?');
       await tester.testTextInput.receiveAction(TextInputAction.send);
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Who is closest?'), findsOneWidget);
       expect(find.text('Alex is closest.'), findsOneWidget);

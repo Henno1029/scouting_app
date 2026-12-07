@@ -35,17 +35,33 @@ Future<Map<String, Object>> troopData() async {
   ]) {
     final target = CsvImportService.targetById(pair[0]);
     final table = CsvImportService.parse(read(pair[1]));
-    await CsvImportService.save(target, pair[1],
-        CsvImportService.apply(table, CsvImportService.autoMap(target, table.headers)));
+    await CsvImportService.save(
+      target,
+      pair[1],
+      CsvImportService.apply(
+        table,
+        CsvImportService.autoMap(target, table.headers),
+      ),
+    );
   }
   final target = CsvImportService.targetById('program_grid');
   final drafts = ProgramTypeClassifier.applyKeywords(
-      ProgramGridParser.parse(CsvImportService.decodeRows(read('program_grid.csv'))));
+    ProgramGridParser.parse(
+      CsvImportService.decodeRows(read('program_grid.csv')),
+    ),
+  );
   final rows = ProgramGridParser.toRows(
-      CsvImportService.decodeRows(read('program_grid.csv')));
+    CsvImportService.decodeRows(read('program_grid.csv')),
+  );
   final table = CsvTable(headers: rows.first, rows: rows.skip(1).toList());
-  await CsvImportService.save(target, 'program_grid.csv',
-      CsvImportService.apply(table, CsvImportService.autoMap(target, table.headers)));
+  await CsvImportService.save(
+    target,
+    'program_grid.csv',
+    CsvImportService.apply(
+      table,
+      CsvImportService.autoMap(target, table.headers),
+    ),
+  );
   expect(drafts, isNotEmpty);
   final prefs = await SharedPreferences.getInstance();
   return {for (final key in prefs.getKeys()) key: prefs.get(key)!};
@@ -59,8 +75,11 @@ void main() {
     data = await troopData();
   });
 
-  Future<void> open(WidgetTester tester, Widget screen,
-      {Size size = const Size(1000, 1800)}) async {
+  Future<void> open(
+    WidgetTester tester,
+    Widget screen, {
+    Size size = const Size(1000, 1800),
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -68,11 +87,15 @@ void main() {
     PermissionService.reset();
     await tester.pumpWidget(MaterialApp(home: screen));
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byType(CircularProgressIndicator), findsNothing,
-        reason: 'the screen finished loading');
+    expect(
+      find.byType(CircularProgressIndicator),
+      findsNothing,
+      reason: 'the screen finished loading',
+    );
   }
 
   // A phone-sized screen too, where layouts are most likely to overflow.
@@ -100,12 +123,17 @@ void main() {
       final scouts = (await tester.runAsync(ScoutService.load))!;
       for (final scout in scouts) {
         await open(tester, ScoutDetailScreen(scout: scout), size: size);
-        expect(find.textContaining('Eagle-required merit badges'), findsOneWidget,
-            reason: scout['name']);
+        expect(
+          find.textContaining('Eagle-required merit badges'),
+          findsOneWidget,
+          reason: scout['name'],
+        );
       }
     });
 
-    testWidgets('calendar loads in month and year view, $label', (tester) async {
+    testWidgets('calendar loads in month and year view, $label', (
+      tester,
+    ) async {
       await open(tester, const EventListScreen(), size: size);
       await tester.tap(find.text('Year'));
       await tester.pumpAndSettle();
@@ -128,16 +156,27 @@ void main() {
 
     testWidgets('event detail loads, $label', (tester) async {
       SharedPreferences.setMockInitialValues(data);
-      final groups = EventGroup.combine((await tester.runAsync(EventService.load))!);
-      for (final title in ['Winter Camp at Test Lake', 'Flag Etiquette', 'Wreaths for Veterans']) {
-        await open(tester,
-            EventDetailScreen(group: groups.firstWhere((g) => g.first.title == title)),
-            size: size);
+      final groups = EventGroup.combine(
+        (await tester.runAsync(EventService.load))!,
+      );
+      for (final title in [
+        'Winter Camp at Test Lake',
+        'Flag Etiquette',
+        'Wreaths for Veterans',
+      ]) {
+        await open(
+          tester,
+          EventDetailScreen(
+            group: groups.firstWhere((g) => g.first.title == title),
+          ),
+          size: size,
+        );
       }
     });
 
-    testWidgets('import, branding, planner, users and ask load, $label',
-        (tester) async {
+    testWidgets('import, branding, planner, users and ask load, $label', (
+      tester,
+    ) async {
       await open(tester, const ImportScreen(), size: size);
       await open(tester, BrandingScreen(), size: size);
       await open(tester, const BadgePlannerScreen(), size: size);

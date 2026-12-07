@@ -23,7 +23,12 @@ void main() {
           'date': '2099-05-01',
         },
         {'id': 'plc', 'title': 'Leaders', 'type': 'PLC', 'date': '2099-05-02'},
-        {'id': 'old', 'title': 'Old Hike', 'type': 'Hike', 'date': '2001-05-02'},
+        {
+          'id': 'old',
+          'title': 'Old Hike',
+          'type': 'Hike',
+          'date': '2001-05-02',
+        },
       ]),
     });
     await tester.pumpWidget(const MaterialApp(home: CalculationScreen()));
@@ -37,8 +42,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows each scout\'s requirements for the chosen event',
-      (WidgetTester tester) async {
+  testWidgets('shows each scout\'s requirements for the chosen event', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     expect(find.textContaining('Choose an event and'), findsOneWidget);
 
@@ -53,8 +59,9 @@ void main() {
     expect(find.textContaining('Nothing left to complete'), findsOneWidget);
   });
 
-  testWidgets('only attending scouts appear in the results',
-      (WidgetTester tester) async {
+  testWidgets('only attending scouts appear in the results', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester, 'Park Cleanup');
 
@@ -65,21 +72,26 @@ void main() {
     expect(find.text('Star 4'), findsNothing);
   });
 
-  testWidgets('explains event types with no requirements',
-      (WidgetTester tester) async {
+  testWidgets('explains event types with no requirements', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester, 'Leaders');
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('No rank requirements are tied to PLC'),
-        findsOneWidget);
+    expect(
+      find.textContaining('No rank requirements are tied to PLC'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('print is only available once there are results',
-      (WidgetTester tester) async {
+  testWidgets('print is only available once there are results', (
+    WidgetTester tester,
+  ) async {
     IconButton printButton() => tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.print_outlined));
+      find.widgetWithIcon(IconButton, Icons.print_outlined),
+    );
 
     await pumpScreen(tester);
     expect(printButton().onPressed, isNull);
@@ -95,11 +107,13 @@ void main() {
     expect(printButton().onPressed, isNull);
   });
 
-  testWidgets('opening stays quick with a large troop',
-      (WidgetTester tester) async {
+  testWidgets('opening stays quick with a large troop', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'scouts': jsonEncode([
-        for (var i = 0; i < 60; i++) {'name': 'First$i Last$i', 'rank': 'Scout'},
+        for (var i = 0; i < 60; i++)
+          {'name': 'First$i Last$i', 'rank': 'Scout'},
       ]),
       'import_advancement': jsonEncode([
         for (var s = 0; s < 60; s++)
@@ -125,8 +139,9 @@ void main() {
     expect(find.textContaining('First0 Last0'), findsOneWidget);
   });
 
-  testWidgets('past events only appear when switched on',
-      (WidgetTester tester) async {
+  testWidgets('past events only appear when switched on', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
 
     await tester.tap(find.byType(DropdownButton<String>));

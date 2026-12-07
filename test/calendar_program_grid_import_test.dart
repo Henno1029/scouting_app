@@ -26,8 +26,11 @@ void main() {
     print('missing: $missing');
     print('rows: ${table.rows.length}');
 
-    expect(decoded.first.length, greaterThan(5),
-        reason: 'comma delimiter should be detected');
+    expect(
+      decoded.first.length,
+      greaterThan(5),
+      reason: 'comma delimiter should be detected',
+    );
     expect(mapping['date'], 'Date');
     expect(mapping['title'], 'Title');
     expect(mapping['type'], 'Type');
@@ -56,8 +59,11 @@ void main() {
     print('rows: ${table.rows.length}');
     print('first record: ${records.isEmpty ? 'n/a' : records.first}');
 
-    expect(decoded.first.length, greaterThan(5),
-        reason: 'tab delimiter should be detected');
+    expect(
+      decoded.first.length,
+      greaterThan(5),
+      reason: 'tab delimiter should be detected',
+    );
     expect(mapping['date'], 'Date');
     expect(mapping['title'], 'Title');
     expect(missing, isEmpty);
@@ -73,41 +79,65 @@ void main() {
       return DateTime(y, m, d);
     }
 
-    bool hasDate(DateTime target) =>
-        records.any((r) => dateOf(r) == target);
+    bool hasDate(DateTime target) => records.any((r) => dateOf(r) == target);
     final types = records.map((r) => r['type'] ?? '').toSet();
 
-    expect(records.length, greaterThan(100),
-        reason: 'full year planning sheet yields one event per week, '
-            'campout day, holiday and special event');
+    expect(
+      records.length,
+      greaterThan(100),
+      reason:
+          'full year planning sheet yields one event per week, '
+          'campout day, holiday and special event',
+    );
 
-    expect(records.where((r) => r['type'] == 'Meeting').length,
-        greaterThanOrEqualTo(40),
-        reason: 'roughly weekly meetings across 12 months');
+    expect(
+      records.where((r) => r['type'] == 'Meeting').length,
+      greaterThanOrEqualTo(40),
+      reason: 'roughly weekly meetings across 12 months',
+    );
 
-    expect(hasDate(DateTime(2027, 1, 15)), isTrue,
-        reason: 'January camping 1/15-1/17 without a year resolves');
+    expect(
+      hasDate(DateTime(2027, 1, 15)),
+      isTrue,
+      reason: 'January camping 1/15-1/17 without a year resolves',
+    );
     expect(hasDate(DateTime(2027, 1, 17)), isTrue);
-    expect(hasDate(DateTime(2027, 10, 1)), isTrue,
-        reason: 'October camping 10/1-10/3 without a year resolves');
+    expect(
+      hasDate(DateTime(2027, 10, 1)),
+      isTrue,
+      reason: 'October camping 10/1-10/3 without a year resolves',
+    );
     expect(hasDate(DateTime(2027, 10, 3)), isTrue);
 
     expect(types, contains('Campout'));
     expect(types, contains('Holiday'));
     expect(types, contains('Event'));
 
-    expect(hasDate(DateTime(2027, 1, 1)), isTrue,
-        reason: 'New Year\'s Day holiday resolves');
-    expect(hasDate(DateTime(2027, 1, 18)), isTrue,
-        reason: 'MLK Jr Day (3rd Monday of January) resolves');
+    expect(
+      hasDate(DateTime(2027, 1, 1)),
+      isTrue,
+      reason: 'New Year\'s Day holiday resolves',
+    );
+    expect(
+      hasDate(DateTime(2027, 1, 18)),
+      isTrue,
+      reason: 'MLK Jr Day (3rd Monday of January) resolves',
+    );
 
     expect(
       types.intersection({
-        'PLC', 'Committee', 'Roundtable', 'Council Activity', 'OA',
-        'Hunting', 'Other', 'Task',
+        'PLC',
+        'Committee',
+        'Roundtable',
+        'Council Activity',
+        'OA',
+        'Hunting',
+        'Other',
+        'Task',
       }),
       isNotEmpty,
-      reason: 'every dated planning column is imported, not just the '
+      reason:
+          'every dated planning column is imported, not just the '
           'weekly meetings/campouts/events',
     );
   });

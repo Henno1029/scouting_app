@@ -11,15 +11,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   EventGroup groupOf(String type, {int days = 1}) => EventGroup([
-        for (var i = 0; i < days; i++)
-          Event(
-            id: '$type$i',
-            title: 'Test $type',
-            type: type,
-            location: 'Test Lake',
-            date: DateTime(2099, 10, 2 + i),
-          ),
-      ]);
+    for (var i = 0; i < days; i++)
+      Event(
+        id: '$type$i',
+        title: 'Test $type',
+        type: type,
+        location: 'Test Lake',
+        date: DateTime(2099, 10, 2 + i),
+      ),
+  ]);
 
   int pageCount(List<int> bytes) =>
       RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(bytes)).length;
@@ -37,14 +37,20 @@ void main() {
   ];
 
   test('meetings use the Meeting Plan and everything else the worksheet', () {
-    expect(OfficialFormService.formFor(groupOf('Meeting')),
-        OfficialForm.meetingPlan);
+    expect(
+      OfficialFormService.formFor(groupOf('Meeting')),
+      OfficialForm.meetingPlan,
+    );
     for (final type in ['Campout', 'Camping', 'Swim', 'Service Project', '']) {
-      expect(OfficialFormService.formFor(groupOf(type)),
-          OfficialForm.scoutWorksheet);
+      expect(
+        OfficialFormService.formFor(groupOf(type)),
+        OfficialForm.scoutWorksheet,
+      );
     }
-    expect(OfficialFormService.formFor(groupOf('Campout', days: 3)),
-        OfficialForm.scoutWorksheet);
+    expect(
+      OfficialFormService.formFor(groupOf('Campout', days: 3)),
+      OfficialForm.scoutWorksheet,
+    );
   });
 
   test('agenda rows find their Meeting Plan section', () {
@@ -125,19 +131,21 @@ void main() {
     expect(pageCount(bytes), 1);
   });
 
-  test('meeting items with no box on the form go on an attached page',
-      () async {
-    final bytes = await OfficialFormService.build(
-      group: groupOf('Meeting'),
-      plan: const EventPlan(
-        eventId: 'x',
-        items: [PlanItem(title: 'Custom row', notes: 'Not on the form')],
-        notes: 'Bring rope',
-      ),
-      troopName: 'Troop 000',
-    );
-    expect(pageCount(bytes), 2);
-  });
+  test(
+    'meeting items with no box on the form go on an attached page',
+    () async {
+      final bytes = await OfficialFormService.build(
+        group: groupOf('Meeting'),
+        plan: const EventPlan(
+          eventId: 'x',
+          items: [PlanItem(title: 'Custom row', notes: 'Not on the form')],
+          notes: 'Bring rope',
+        ),
+        troopName: 'Troop 000',
+      );
+      expect(pageCount(bytes), 2);
+    },
+  );
 
   test('the worksheet is two pages when everything fits', () async {
     final bytes = await OfficialFormService.build(
@@ -175,10 +183,7 @@ void main() {
 
     final tooLong = await OfficialFormService.build(
       group: groupOf('Campout'),
-      plan: EventPlan(
-        eventId: 'x',
-        details: {'hazards': 'long text ' * 60},
-      ),
+      plan: EventPlan(eventId: 'x', details: {'hazards': 'long text ' * 60}),
       troopName: '',
     );
     expect(pageCount(tooLong), 3);

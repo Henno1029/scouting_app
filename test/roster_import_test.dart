@@ -55,26 +55,35 @@ void main() {
     expect(again.total, 3);
   });
 
-  test('roster import merges with scouts created by advancement import',
-      () async {
-    final advancementTable = CsvImportService.parse(
-      'First Name,Middle Name,Last Name,Advancement Type,Advancement,Date Completed\n'
-      'Henry,,Welle,Rank,Life,12/16/2025\n',
-    );
-    final advancementTarget = CsvImportService.targetById('advancement');
-    final advancementMapping =
-        CsvImportService.autoMap(advancementTarget, advancementTable.headers);
-    final advancementRecords =
-        CsvImportService.apply(advancementTable, advancementMapping);
-    await CsvImportService.save(
-        advancementTarget, 'advancement_test.csv', advancementRecords);
+  test(
+    'roster import merges with scouts created by advancement import',
+    () async {
+      final advancementTable = CsvImportService.parse(
+        'First Name,Middle Name,Last Name,Advancement Type,Advancement,Date Completed\n'
+        'Henry,,Welle,Rank,Life,12/16/2025\n',
+      );
+      final advancementTarget = CsvImportService.targetById('advancement');
+      final advancementMapping = CsvImportService.autoMap(
+        advancementTarget,
+        advancementTable.headers,
+      );
+      final advancementRecords = CsvImportService.apply(
+        advancementTable,
+        advancementMapping,
+      );
+      await CsvImportService.save(
+        advancementTarget,
+        'advancement_test.csv',
+        advancementRecords,
+      );
 
-    final result = await _importRoster(_rosterCsv);
+      final result = await _importRoster(_rosterCsv);
 
-    expect(result.added, 2, reason: 'Henry already exists from advancement');
-    final scoutsKey = await CsvImportService.load('scouts');
-    final henry = scoutsKey.firstWhere((s) => s['name'] == 'Henry Welle');
-    expect(henry['rank'], 'Life', reason: 'rank preserved after merge');
-    expect(henry['patrol'], 'Duck', reason: 'patrol filled in by roster');
-  });
+      expect(result.added, 2, reason: 'Henry already exists from advancement');
+      final scoutsKey = await CsvImportService.load('scouts');
+      final henry = scoutsKey.firstWhere((s) => s['name'] == 'Henry Welle');
+      expect(henry['rank'], 'Life', reason: 'rank preserved after merge');
+      expect(henry['patrol'], 'Duck', reason: 'patrol filled in by roster');
+    },
+  );
 }

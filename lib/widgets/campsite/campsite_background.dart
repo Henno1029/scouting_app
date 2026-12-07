@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../services/cloud/cloud_session.dart';
 import '../../services/event_service.dart';
+import '../../services/patrol_points_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/reduced_motion.dart';
 import 'campsite_clock.dart';
@@ -75,6 +76,14 @@ class CampsiteBackground extends StatefulWidget {
       );
     } catch (_) {
       // The campsite just shows a normal day.
+    }
+    try {
+      // The patrol in the lead flies its flag by the flagpole.
+      CampsitePainter.leadingPatrol = PatrolPointsService.leaderOf(
+        await PatrolPointsService.loadStandings(),
+      );
+    } catch (_) {
+      CampsitePainter.leadingPatrol = null;
     }
   }
 

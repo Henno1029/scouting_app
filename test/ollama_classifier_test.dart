@@ -49,20 +49,20 @@ void main() {
   });
 
   test('applyKeywords copies drafts and only touches the type field', () {
-final drafts = [
-        ProgramEventDraft(
-          title: 'Court of Honor',
-          date: DateTime(2027, 3, 3),
-          type: 'Event',
-          location: 'Hall',
-          notes: 'Week 2',
-        ),
-        ProgramEventDraft(
-          title: 'Gear Check',
-          date: DateTime(2027, 3, 10),
-          type: 'Event',
-        ),
-      ];
+    final drafts = [
+      ProgramEventDraft(
+        title: 'Court of Honor',
+        date: DateTime(2027, 3, 3),
+        type: 'Event',
+        location: 'Hall',
+        notes: 'Week 2',
+      ),
+      ProgramEventDraft(
+        title: 'Gear Check',
+        date: DateTime(2027, 3, 10),
+        type: 'Event',
+      ),
+    ];
     final result = ProgramTypeClassifier.applyKeywords(drafts);
 
     expect(result.length, 2);
@@ -70,8 +70,11 @@ final drafts = [
     expect(result[0].title, 'Court of Honor');
     expect(result[0].location, 'Hall');
     expect(result[0].notes, 'Week 2');
-    expect(result[1].type, 'Event',
-        reason: 'no keyword matches, original type is preserved');
+    expect(
+      result[1].type,
+      'Event',
+      reason: 'no keyword matches, original type is preserved',
+    );
   });
 
   test('meetings only change for meeting kinds like No Meeting or COH', () {
@@ -94,38 +97,62 @@ final drafts = [
   });
 
   test('keywords match whole words only', () {
-    expect(ProgramTypeClassifier.keywordType('Alcohol awareness', 'Event'),
-        'Event');
-    expect(ProgramTypeClassifier.keywordType('Darkroom photography', 'Event'),
-        'Event');
-    expect(ProgramTypeClassifier.keywordType('Borax science', 'Event'), 'Event');
-    expect(ProgramTypeClassifier.keywordType('Car Wash', 'Event'), 'Fundraiser');
-    expect(ProgramTypeClassifier.keywordType('Fall Camporee', 'Event'),
-        'Campout');
+    expect(
+      ProgramTypeClassifier.keywordType('Alcohol awareness', 'Event'),
+      'Event',
+    );
+    expect(
+      ProgramTypeClassifier.keywordType('Darkroom photography', 'Event'),
+      'Event',
+    );
+    expect(
+      ProgramTypeClassifier.keywordType('Borax science', 'Event'),
+      'Event',
+    );
+    expect(
+      ProgramTypeClassifier.keywordType('Car Wash', 'Event'),
+      'Fundraiser',
+    );
+    expect(
+      ProgramTypeClassifier.keywordType('Fall Camporee', 'Event'),
+      'Campout',
+    );
   });
 
   test('a type chosen on purpose is kept; blank ones are filled in', () {
-    expect(ProgramTypeClassifier.classify('Court of Honor', ''),
-        'Court of Honor');
-    expect(ProgramTypeClassifier.classify('No meeting', 'Meeting'),
-        'No Meeting');
-    expect(ProgramTypeClassifier.classify('Court of Honor', 'Campout'),
-        'Campout');
+    expect(
+      ProgramTypeClassifier.classify('Court of Honor', ''),
+      'Court of Honor',
+    );
+    expect(
+      ProgramTypeClassifier.classify('No meeting', 'Meeting'),
+      'No Meeting',
+    );
+    expect(
+      ProgramTypeClassifier.classify('Court of Honor', 'Campout'),
+      'Campout',
+    );
     expect(ProgramTypeClassifier.classify('Gear check', ''), '');
   });
 
-  test('ollama classifier returns empty map when host is unreachable', () async {
-    final classifier = OllamaTypeClassifier(
-      host: 'http://127.0.0.1:1',
-      timeout: const Duration(milliseconds: 300),
-    );
-    final result = await classifier.classifyTitles(['Court of Honor']);
-    expect(result, isEmpty);
-  });
+  test(
+    'ollama classifier returns empty map when host is unreachable',
+    () async {
+      final classifier = OllamaTypeClassifier(
+        host: 'http://127.0.0.1:1',
+        timeout: const Duration(milliseconds: 300),
+      );
+      final result = await classifier.classifyTitles(['Court of Honor']);
+      expect(result, isEmpty);
+    },
+  );
 
   group('section classifier', () {
-    OllamaSectionClassifier replying(String response,
-        {int status = 200, void Function(http.Request)? seen}) {
+    OllamaSectionClassifier replying(
+      String response, {
+      int status = 200,
+      void Function(http.Request)? seen,
+    }) {
       return OllamaSectionClassifier(
         client: MockClient((request) async {
           seen?.call(request);
@@ -135,22 +162,28 @@ final drafts = [
     }
 
     test('sections line up with the form', () {
-      expect(OllamaSectionClassifier.sections.keys.toSet(),
-          OfficialFormService.meetingSectionTitles.keys.toSet());
+      expect(
+        OllamaSectionClassifier.sections.keys.toSet(),
+        OfficialFormService.meetingSectionTitles.keys.toSet(),
+      );
     });
 
-    test('asks local Ollama, with thinking off, and returns the section',
-        () async {
-      late http.Request sent;
-      final result = await replying('{"section": "group"}',
-          seen: (request) => sent = request).classify('instruction');
-      expect(result.reachable, isTrue);
-      expect(result.section, 'group');
-      expect(sent.url.host, 'localhost');
-      final body = jsonDecode(sent.body);
-      expect(body['think'], isFalse);
-      expect(body['prompt'], contains('Item: "instruction"'));
-    });
+    test(
+      'asks local Ollama, with thinking off, and returns the section',
+      () async {
+        late http.Request sent;
+        final result = await replying(
+          '{"section": "group"}',
+          seen: (request) => sent = request,
+        ).classify('instruction');
+        expect(result.reachable, isTrue);
+        expect(result.section, 'group');
+        expect(sent.url.host, 'localhost');
+        final body = jsonDecode(sent.body);
+        expect(body['think'], isFalse);
+        expect(body['prompt'], contains('Item: "instruction"'));
+      },
+    );
 
     test('none and made-up sections mean no section', () async {
       for (final reply in ['{"section": "none"}', '{"section": "lunch"}']) {

@@ -23,20 +23,26 @@ void main() {
       File('test_troop/$name').readAsStringSync(encoding: utf8);
 
   Future<({int added, int total, int scoutsAdded})> importFile(
-      String targetId, String name) {
+    String targetId,
+    String name,
+  ) {
     final target = CsvImportService.targetById(targetId);
     final table = CsvImportService.parse(read(name));
     final mapping = CsvImportService.autoMap(target, table.headers);
     expect(CsvImportService.missingRequired(target, mapping), isEmpty);
     return CsvImportService.save(
-        target, name, CsvImportService.apply(table, mapping));
+      target,
+      name,
+      CsvImportService.apply(table, mapping),
+    );
   }
 
   Future<void> importGrid() async {
     final target = CsvImportService.targetById('program_grid');
     final drafts = ProgramTypeClassifier.applyKeywords(
       ProgramGridParser.parse(
-          CsvImportService.decodeRows(read('program_grid.csv'))),
+        CsvImportService.decodeRows(read('program_grid.csv')),
+      ),
     );
     final table = CsvTable(
       headers: const ['Date', 'Title', 'Type', 'Location', 'Notes'],
@@ -51,8 +57,14 @@ void main() {
           ],
       ],
     );
-    await CsvImportService.save(target, 'program_grid.csv',
-        CsvImportService.apply(table, CsvImportService.autoMap(target, table.headers)));
+    await CsvImportService.save(
+      target,
+      'program_grid.csv',
+      CsvImportService.apply(
+        table,
+        CsvImportService.autoMap(target, table.headers),
+      ),
+    );
   }
 
   Future<void> importAll() async {
@@ -71,28 +83,31 @@ void main() {
 
   List<String> idsAt(List<EventGroup> groups, String title, ScoutProgress p) {
     final group = groups.firstWhere((g) => g.first.title == title);
-    return RequirementCalculator.available(group.first, p)
-        .map((r) => '${r.rank} ${r.id}')
-        .toList();
+    return RequirementCalculator.available(
+      group.first,
+      p,
+    ).map((r) => '${r.rank} ${r.id}').toList();
   }
 
-  test('the roster and advancement report create 15 scouts with details',
-      () async {
-    SharedPreferences.setMockInitialValues({});
-    final roster = await importFile('roster', 'roster.csv');
-    expect(roster.added, 14);
+  test(
+    'the roster and advancement report create 15 scouts with details',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final roster = await importFile('roster', 'roster.csv');
+      expect(roster.added, 14);
 
-    final advancement = await importFile('advancement', 'advancements.csv');
-    expect(advancement.scoutsAdded, 1);
+      final advancement = await importFile('advancement', 'advancements.csv');
+      expect(advancement.scoutsAdded, 1);
 
-    final scouts = await ScoutService.load();
-    expect(scouts.length, 15);
-    final mateo = scouts.firstWhere((s) => s['name'] == 'Mateo Núñez');
-    expect(mateo['patrol'], 'Hawk');
-    expect(mateo['memberId'], isNotEmpty);
-    expect(scouts.map((s) => s['name']), contains('Maya Rose Patel'));
-    expect(scouts.map((s) => s['name']), contains('Owen Brooks'));
-  });
+      final scouts = await ScoutService.load();
+      expect(scouts.length, 15);
+      final mateo = scouts.firstWhere((s) => s['name'] == 'Mateo Núñez');
+      expect(mateo['patrol'], 'Hawk');
+      expect(mateo['memberId'], isNotEmpty);
+      expect(scouts.map((s) => s['name']), contains('Maya Rose Patel'));
+      expect(scouts.map((s) => s['name']), contains('Owen Brooks'));
+    },
+  );
 
   test('importing the advancement report again adds nothing', () async {
     await importAll();
@@ -118,14 +133,12 @@ void main() {
       final progress = await progressOf(entry.key);
       expect(progress.rank, entry.value, reason: entry.key);
     }
-    final henry =
-        await AdvancementService.importedAdvancements('Henry Vance');
+    final henry = await AdvancementService.importedAdvancements('Henry Vance');
     expect(henry.where((e) => e.isMeritBadge).length, 13);
     expect(henry.where((e) => e.isAward).length, 1);
   });
 
-  test('every event type and requirement state behaves as the README says',
-      () async {
+  test('every event type and requirement state behaves as the README says', () async {
     await importAll();
     final groups = EventGroup.combine(await EventService.load());
     const meeting = 'Flag Etiquette';
@@ -166,8 +179,9 @@ void main() {
 
   test('birthdays come in from the roster', () async {
     await importAll();
-    final ethan = (await ScoutService.load())
-        .firstWhere((s) => s['name'] == 'Ethan Walker');
+    final ethan = (await ScoutService.load()).firstWhere(
+      (s) => s['name'] == 'Ethan Walker',
+    );
     expect(ethan['birthday'], '2015-03-14');
   });
 
@@ -175,10 +189,15 @@ void main() {
     await importAll();
     final scouts = await ScoutService.load();
     for (final scout in scouts) {
-      final progress =
-          await RequirementCalculator.load(scout['name']!, scout['rank'] ?? '');
-      expect(progress.unreadableRows, scout['name'] == 'Mateo Núñez' ? 1 : 0,
-          reason: scout['name']);
+      final progress = await RequirementCalculator.load(
+        scout['name']!,
+        scout['rank'] ?? '',
+      );
+      expect(
+        progress.unreadableRows,
+        scout['name'] == 'Mateo Núñez' ? 1 : 0,
+        reason: scout['name'],
+      );
     }
   });
 
@@ -208,8 +227,9 @@ void main() {
     );
 
     final groups = EventGroup.combine(events);
-    final winter =
-        groups.firstWhere((g) => g.first.title == 'Winter Camp at Test Lake');
+    final winter = groups.firstWhere(
+      (g) => g.first.title == 'Winter Camp at Test Lake',
+    );
     expect(winter.days.length, 3);
     expect(winter.dateLabel, '12/11 to 12/13/2026');
     expect(OfficialFormService.formFor(winter), OfficialForm.scoutWorksheet);
@@ -255,11 +275,14 @@ void main() {
   test('the sample data is fictional', () {
     for (final name in ['roster.csv', 'advancements.csv', 'activities.csv']) {
       final text = read(name);
-      expect(RegExp(r'\b555-01\d\d\b').hasMatch(text) || name != 'roster.csv',
-          isTrue);
+      expect(
+        RegExp(r'\b555-01\d\d\b').hasMatch(text) || name != 'roster.csv',
+        isTrue,
+      );
     }
-    final emails =
-        RegExp(r'[\w.-]+@([\w.-]+)').allMatches(read('roster.csv')).toList();
+    final emails = RegExp(r'[\w.-]+@([\w.-]+)')
+        .allMatches(read('roster.csv'))
+        .toList();
     expect(emails, isNotEmpty);
     for (final email in emails) {
       expect(email.group(1), 'example.com');

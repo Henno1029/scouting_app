@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/cloud/cloud_session.dart';
 import '../services/cloud/troop_cloud.dart';
+import '../services/scout_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campsite/campsite_background.dart';
+import '../widgets/relation_picker.dart';
 
 /// What everyone sees first: sign in, then enter the troop code, then the
 /// troop. Without a connection, it offers this device's own copy instead.
@@ -23,7 +25,11 @@ class TroopGate extends StatelessWidget {
         if (cloud.offline) return child;
         // In the troop, including straight away from last time while
         // Firebase is still loading.
-        if (cloud.user != null && cloud.troop != null) return child;
+        if (cloud.user != null && cloud.troop != null) {
+          // New Viewers say whether they're a parent, a Scout or a leader.
+          if (cloud.troop!.needsRelation) return _alone(const WhoAreYouPage());
+          return child;
+        }
         if (cloud.connecting || cloud.checking) return _alone(const _Waiting());
         if (cloud.failed || !cloud.available) return _alone(const _Offline());
         if (cloud.user == null) return _alone(const SignInPage());
@@ -474,4 +480,134 @@ class _JoinTroopPageState extends State<JoinTroopPage> {
     }
     await CloudSession.instance.createTroop(_troopName.text);
   });
+}
+
+/// After joining: is this person a parent (of which Scouts), a Scout
+/// (which one) or an adult leader? Asked once; Admins can change it later
+/// on Troop Members.
+class WhoAreYouPage extends StatefulWidget {
+  const WhoAreYouPage({super.key});
+
+  @override
+  State<WhoAreYouPage> createState() => _WhoAreYouPageState();
+}
+
+class _WhoAreYouPageState extends State<WhoAreYouPage> {
+  List<String>? _scouts;
+  RelationChoice _choice = (relation: null, scouts: const []);
+  bool _working = false;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    // It may already have been answered on another device.
+    final session = CloudSession.instance;
+    await session.refreshMembership();
+    // New members can't see the troop's data yet, only the list of names
+    // that leaders' devices share for this.
+    final troopId = session.state.value.troop?.id;
+    var scouts = <String>[];
+    try {
+      if (session.cloud != null && troopId != null) {
+        scouts = await session.cloud!.readRoster(troopId);
+      }
+    } catch (_) {
+      scouts = [];
+    }
+    if (scouts.isEmpty) {
+      scouts = [
+        for (final scout in await ScoutService.load())
+          if ((scout['name'] ?? '').trim().isNotEmpty) scout['name']!.trim(),
+      ];
+    }
+    scouts.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (mounted) setState(() => _scouts = scouts);
+  }
+
+  Future<void> _save() async {
+    final relation = _choice.relation;
+    if (relation == null) return;
+    setState(() {
+      _working = true;
+      _error = '';
+    });
+    try {
+      await CloudSession.instance.setMyRelation(relation, _choice.scouts);
+    } on CloudException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error =
+              "Couldn't save that. Check the internet and try "
+              'again.',
+        );
+      }
+    }
+    if (mounted) setState(() => _working = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final troop = CloudSession.instance.state.value.troop;
+    final scouts = _scouts;
+    return _Page(
+      children: [
+        Text(
+          'Welcome to ${troop?.name.isNotEmpty == true ? troop!.name : 'the troop'}!',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        const Text('Who are you in the troop?', textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        if (scouts == null)
+          const Center(child: CircularProgressIndicator())
+        else
+          RelationPicker(
+            scouts: scouts,
+            onChanged: (choice) => setState(() => _choice = choice),
+          ),
+        if (_error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              _error,
+              style: const TextStyle(color: AppTheme.scoutingRed),
+            ),
+          ),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: _working || !RelationPicker.complete(_choice)
+              ? null
+              : _save,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          child: _working
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Continue'),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          "Picked the wrong one? A troop Admin can change it.",
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: AppTheme.scoutingWarmGray),
+        ),
+        TextButton(
+          onPressed: _working
+              ? null
+              : () => CloudSession.instance.signOut(clearDevice: false),
+          child: const Text('Use a different account'),
+        ),
+      ],
+    );
+  }
 }

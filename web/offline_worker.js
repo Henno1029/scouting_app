@@ -3,7 +3,7 @@
 // the network when it's there, so updates show up right away, and from this
 // cache when it isn't. Scout data is not here: it stays in the browser's own
 // storage.
-const CACHE = 'troop-manager-v1';
+const CACHE = 'troop-manager-v2';
 // Change the version above when the list below changes, so old copies clear.
 
 // Fetched when the worker installs, so the app works offline after the first
@@ -58,7 +58,10 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const response = await fetch(request);
+      // Always ask the website whether a file changed (a quick "no" when it
+      // hasn't), so an update never mixes new code with an old copy of a
+      // font or image kept by the browser.
+      const response = await fetch(request, { cache: 'no-cache' });
       if (response.ok) cache.put(request, response.clone());
       return response;
     } catch (error) {

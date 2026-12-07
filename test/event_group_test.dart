@@ -3,9 +3,12 @@ import 'package:scouting_app/models/event.dart';
 import 'package:scouting_app/models/event_group.dart';
 
 void main() {
-  Event day(String id, DateTime? date,
-          {String title = 'Fall Camp', String type = 'Campout'}) =>
-      Event(id: id, title: title, type: type, date: date);
+  Event day(
+    String id,
+    DateTime? date, {
+    String title = 'Fall Camp',
+    String type = 'Campout',
+  }) => Event(id: id, title: title, type: type, date: date);
 
   test('consecutive days with the same title and type combine', () {
     final groups = EventGroup.combine([

@@ -1,4 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+
+import '../services/branding_service.dart';
+import '../services/gear_label_service.dart';
 
 import '../services/gear_service.dart';
 import '../services/permission_service.dart';
@@ -8,7 +15,10 @@ import '../widgets/logo_title.dart';
 /// The troop's gear and trailer: what there is, who has it, and what needs
 /// fixing.
 class GearScreen extends StatefulWidget {
-  const GearScreen({super.key});
+  const GearScreen({super.key, this.pickPhoto});
+
+  /// For tests: a photo instead of the camera.
+  final Future<Uint8List?> Function()? pickPhoto;
 
   @override
   State<GearScreen> createState() => _GearScreenState();
@@ -57,6 +67,156 @@ class _GearScreenState extends State<GearScreen> {
     );
     if (name == null || name.trim().isEmpty) return;
     await _put(item.copyWith(checkedOutTo: name.trim()));
+  }
+
+  Future<void> _printLabels() async {
+    final items = _items
+        .where((item) => item.condition != GearCondition.retired)
+        .toList();
+    if (items.isEmpty) {
+      _snack('Add gear first.');
+      return;
+    }
+    try {
+      final bytes = await GearLabelService.buildPdf(
+        items: items,
+        troopName: await BrandingService.loadTroopName() ?? '',
+      );
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: 'gear_labels.pdf',
+      );
+    } catch (error) {
+      _snack('Printing failed: $error');
+    }
+  }
+
+  /// Reads a gear label's QR code from a photo, then offers what to do.
+  Future<void> _scanLabel() async {
+    Uint8List? photo;
+    try {
+      if (widget.pickPhoto != null) {
+        photo = await widget.pickPhoto!();
+      } else {
+        final file = await FilePicker.pickFile(
+          type: FileType.image,
+          dialogTitle: 'Photo of a gear label',
+        );
+        photo = file == null ? null : await file.readAsBytes();
+      }
+    } catch (error) {
+      _snack("Couldn't open the photo: $error");
+      return;
+    }
+    if (photo == null || !mounted) return;
+    String? code;
+    try {
+      code = await GearLabelService.readCode(photo);
+    } catch (_) {
+      code = null;
+    }
+    if (!mounted) return;
+    if (code == null) {
+      _snack(
+        "Couldn't find a QR code. Get closer, so the label fills most of the "
+        'photo, in good light.',
+      );
+      return;
+    }
+    final id = GearLabelService.idIn(code);
+    final item = _items.where((item) => item.id == id).firstOrNull;
+    if (item == null) {
+      _snack(
+        id == null
+            ? "That QR code isn't a Troop Manager gear label."
+            : 'That gear is no longer in the inventory.',
+      );
+      return;
+    }
+    await _scanned(item);
+  }
+
+  /// What to do with a scanned piece of gear.
+  Future<void> _scanned(GearItem item) async {
+    final canEdit = PermissionService.state.value.canEdit;
+    final repair = item.condition == GearCondition.needsRepair;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.qr_code_2,
+                size: 36,
+                color: AppTheme.scoutingBlue,
+              ),
+              title: Text(
+                item.name,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                [
+                  if (item.category.isNotEmpty) item.category,
+                  item.isOut
+                      ? 'Checked out to ${item.checkedOutTo}'
+                      : 'In the trailer',
+                  if (item.condition != GearCondition.good)
+                    item.condition.label,
+                ].join(' - '),
+              ),
+            ),
+            if (canEdit) ...[
+              if (item.isOut)
+                ListTile(
+                  leading: const Icon(Icons.move_to_inbox_outlined),
+                  title: const Text('Check it back in'),
+                  onTap: () => Navigator.pop(context, 'return'),
+                )
+              else
+                ListTile(
+                  leading: const Icon(Icons.outbox_outlined),
+                  title: const Text('Check it out'),
+                  onTap: () => Navigator.pop(context, 'out'),
+                ),
+              ListTile(
+                leading: Icon(
+                  repair ? Icons.check_circle_outline : Icons.build_outlined,
+                ),
+                title: Text(repair ? "It's fixed" : 'It needs repair'),
+                onTap: () =>
+                    Navigator.pop(context, repair ? 'fixed' : 'repair'),
+              ),
+            ] else
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('An Editor or Admin can check gear in and out.'),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    switch (choice) {
+      case 'out':
+        await _checkOut(item);
+      case 'return':
+        await _put(item.copyWith(checkedOutTo: ''));
+        _snack('${item.name} is back in the trailer.');
+      case 'repair':
+        await _put(item.copyWith(condition: GearCondition.needsRepair));
+      case 'fixed':
+        await _put(item.copyWith(condition: GearCondition.good));
+    }
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _remove(GearItem item) async {
@@ -118,7 +278,22 @@ class _GearScreenState extends State<GearScreen> {
     }
     final categories = byCategory.keys.toList()..sort();
     return Scaffold(
-      appBar: AppBar(title: const LogoTitle('Gear & Trailer')),
+      appBar: AppBar(
+        title: const LogoTitle('Gear & Trailer'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner),
+            tooltip: 'Scan a gear label',
+            onPressed: _loading ? null : _scanLabel,
+          ),
+          if (canEdit)
+            IconButton(
+              icon: const Icon(Icons.print_outlined),
+              tooltip: 'Print QR labels',
+              onPressed: _loading ? null : _printLabels,
+            ),
+        ],
+      ),
       floatingActionButton: canEdit
           ? FloatingActionButton.extended(
               onPressed: _edit,

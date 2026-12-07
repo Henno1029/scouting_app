@@ -1,4 +1,14 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+
+import '../models/event_group.dart';
+import '../services/branding_service.dart';
+import '../services/cloud/ai_relay.dart';
+import '../services/permission_slip_service.dart';
+import '../services/scan_sheet.dart';
 
 import '../services/paperwork_service.dart';
 import '../theme/app_theme.dart';
@@ -12,7 +22,22 @@ class EventPaperworkCard extends StatefulWidget {
     required this.scouts,
     required this.canEdit,
     this.going = const {},
+    this.group,
+    this.pickPhotos,
+    this.readPhoto,
   });
+
+  /// The event, for printing slips; without it there's no Print button.
+  final EventGroup? group;
+
+  /// For tests: photos instead of the file picker.
+  final Future<List<Uint8List>> Function()? pickPhotos;
+
+  /// For tests: reading a slip instead of the AI.
+  final Future<({SlipReading? slip, AiTrouble trouble})> Function(
+    Uint8List photo,
+  )?
+  readPhoto;
 
   final String eventId;
 
@@ -33,6 +58,9 @@ class _EventPaperworkCardState extends State<EventPaperworkCard> {
   final TextEditingController _cost = TextEditingController();
   bool _loaded = false;
   bool _showAll = false;
+
+  /// While signed slips are being read: what's happening.
+  String? _scanStatus;
 
   @override
   void initState() {
@@ -71,6 +99,165 @@ class _EventPaperworkCardState extends State<EventPaperworkCard> {
         .toList();
     if (_showAll || relevant.isEmpty) return widget.scouts;
     return relevant;
+  }
+
+  /// Who should hand in a slip: the Scouts going, or everyone until
+  /// anyone is ticked.
+  List<String> get _expected {
+    final going = [
+      for (final name in widget.scouts)
+        if (widget.going.contains(name)) name,
+    ];
+    return going.isEmpty ? widget.scouts : going;
+  }
+
+  Future<void> _printSlips() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final logo = await BrandingService.loadTroopLogo();
+      final bytes = await PermissionSlipService.buildPdf(
+        group: widget.group!,
+        scouts: _expected,
+        cost: _paperwork.cost,
+        troopName: await BrandingService.loadTroopName() ?? '',
+        logoBytes: logo?.bytes,
+      );
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: 'permission_slips.pdf',
+      );
+    } catch (error) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Printing failed: $error')),
+      );
+    }
+  }
+
+  /// Reads photos of signed slips and ticks Slip (and Paid, if the payment
+  /// box is marked) for each one signed.
+  Future<void> _scanSlips() async {
+    final List<Uint8List> photos;
+    try {
+      photos = widget.pickPhotos != null
+          ? await widget.pickPhotos!()
+          : [
+              for (final file in await FilePicker.pickFiles(
+                type: FileType.image,
+                dialogTitle: 'Photos of the signed slips',
+              ))
+                await file.readAsBytes(),
+            ];
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Couldn't open the photos: $error")),
+      );
+      return;
+    }
+    if (photos.isEmpty || !mounted) return;
+    final signed = <String>[];
+    final unsigned = <String>[];
+    final problems = <String>[];
+    var paperwork = _paperwork;
+    for (var i = 0; i < photos.length; i++) {
+      setState(
+        () => _scanStatus =
+            'Reading slip ${i + 1} of ${photos.length}. '
+            'This takes about a minute a slip.',
+      );
+      Uint8List photo;
+      try {
+        photo = widget.pickPhotos != null
+            ? photos[i]
+            : await ScanSheet.preparePhoto(photos[i]);
+      } catch (_) {
+        problems.add("Photo ${i + 1} couldn't be opened.");
+        continue;
+      }
+      final result = widget.readPhoto != null
+          ? await widget.readPhoto!(photo)
+          : await PermissionSlipService.readPage(photo, scouts: widget.scouts);
+      if (!mounted) return;
+      if (result.trouble == AiTrouble.helperOff ||
+          result.trouble == AiTrouble.noHelper) {
+        problems.add(
+          result.trouble == AiTrouble.helperOff
+              ? "This device has no AI and the troop computer is off. Try "
+                    "again when it's on."
+              : "This device has no AI and the troop hasn't set up a "
+                    'computer for it. Scan from the computer with Ollama.',
+        );
+        break;
+      }
+      final slip = result.slip;
+      if (slip == null) {
+        problems.add("Couldn't read photo ${i + 1}.");
+        continue;
+      }
+      if (!slip.signed) {
+        unsigned.add(slip.scout);
+        continue;
+      }
+      signed.add(slip.scout);
+      final before = paperwork.of(slip.scout);
+      paperwork = paperwork.withScout(
+        slip.scout,
+        before.copyWith(slip: true, paid: before.paid || slip.paid),
+      );
+    }
+    setState(() => _scanStatus = null);
+    if (signed.isNotEmpty) await _update(paperwork);
+    if (!mounted) return;
+    final missing = [
+      for (final name in _expected)
+        if (!paperwork.of(name).slip) name,
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Permission slips scanned'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (signed.isNotEmpty)
+                Text('Marked in (${signed.length}): ${signed.join(', ')}'),
+              if (unsigned.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Not signed yet, so not marked: ${unsigned.join(', ')}',
+                  style: const TextStyle(color: AppTheme.scoutingRed),
+                ),
+              ],
+              for (final problem in problems) ...[
+                const SizedBox(height: 8),
+                Text(problem),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                missing.isEmpty
+                    ? 'Every slip is in.'
+                    : 'Still missing (${missing.length}): ${missing.join(', ')}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Check the ticks against the slips; you can change any of '
+                'them on the card.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _money(double amount) => amount == amount.roundToDouble()
@@ -139,6 +326,39 @@ class _EventPaperworkCardState extends State<EventPaperworkCard> {
                     ),
                 ],
               ),
+              if (widget.canEdit &&
+                  widget.group != null &&
+                  widget.scouts.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _printSlips,
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Print slips'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _scanStatus == null ? _scanSlips : null,
+                      icon: const Icon(Icons.document_scanner_outlined),
+                      label: const Text('Scan signed slips'),
+                    ),
+                  ],
+                ),
+                if (_scanStatus != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 4),
+                        Text(_scanStatus!),
+                      ],
+                    ),
+                  ),
+              ],
               if (widget.scouts.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),

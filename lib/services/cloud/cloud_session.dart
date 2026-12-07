@@ -52,7 +52,7 @@ class CloudSession {
   TroopCloud? _cloud;
   SyncService? _sync;
   StreamSubscription<CloudUser?>? _authSub;
-  StreamSubscription<PermissionLevel?>? _roleSub;
+  StreamSubscription<TroopMember?>? _roleSub;
   Future<TroopCloud> Function()? _connector;
 
   final ValueNotifier<CloudState> state = ValueNotifier(const CloudState());
@@ -145,6 +145,11 @@ class CloudSession {
           (level) => level.name == saved['role'],
           orElse: () => PermissionLevel.viewer,
         ),
+        relation: MemberRelation.named(saved['relation']),
+        scouts: [
+          for (final name in (saved['scouts'] as List?) ?? const []) '$name',
+        ],
+        approved: saved['approved'] == true,
       );
       if (!await SyncService.lastSynced(troop.id)) return null;
       final user = CloudUser(
@@ -172,6 +177,9 @@ class CloudSession {
         'troopName': troop.name,
         'joinCode': troop.joinCode,
         'role': troop.role.name,
+        if (troop.relation != null) 'relation': troop.relation!.name,
+        'scouts': troop.scouts,
+        'approved': troop.approved,
       }),
     );
   }
@@ -287,34 +295,99 @@ class CloudSession {
   }) async {
     final cloud = _cloud!;
     final sync = _sync!;
-    if (download) await sync.download(troop.id);
+    // Parents and Scouts can't read the troop's whole copy, only their own.
+    if (download && troop.seesAll) await sync.download(troop.id);
     _applyRole(troop.role);
     final me = user ?? cloud.currentUser;
     _set(user: me, troop: troop);
     await _remember(me, troop);
     await _roleSub?.cancel();
-    _roleSub = cloud.watchRole(troop.id).listen((role) async {
-      if (role == null) {
+    _roleSub = cloud.watchMe(troop.id).listen((member) async {
+      if (member == null) {
         // Removed from the troop by an Admin.
         await _leaveTroopMode();
         await _forget();
         _set(clearTroop: true);
         return;
       }
+      await _updateMembership(
+        role: member.role,
+        relation: member.relation,
+        scouts: member.scouts,
+        approved: member.approved,
+      );
+    }, onError: (Object _) {});
+    await _startSync(troop, me);
+    // Who they are may have been set on another device, or by an Admin.
+    if (!download) await refreshMembership();
+  }
+
+  /// Syncs the whole troop for those who see everything, or only their own
+  /// Scouts' copy for parents and Scouts.
+  Future<void> _startSync(TroopInfo troop, CloudUser? me) async {
+    final sync = _sync;
+    if (sync == null) return;
+    if (troop.seesAll || me == null) {
+      await sync.start(troop.id);
+    } else {
+      await sync.startFamily(troop.id, me.uid);
+    }
+  }
+
+  /// Takes in a change to this account's member record. Gaining or losing
+  /// sight of the whole troop restarts syncing the other way.
+  Future<void> _updateMembership({
+    required PermissionLevel role,
+    required MemberRelation? relation,
+    required List<String> scouts,
+    required bool approved,
+  }) async {
+    final current = state.value.troop;
+    if (current == null) return;
+    _applyRole(role);
+    final updated = TroopInfo(
+      id: current.id,
+      name: current.name,
+      joinCode: current.joinCode,
+      role: role,
+      relation: relation ?? current.relation,
+      scouts: relation == null ? current.scouts : scouts,
+      approved: approved,
+    );
+    if (updated.role == current.role &&
+        updated.relation == current.relation &&
+        updated.scouts.join('|') == current.scouts.join('|') &&
+        updated.approved == current.approved) {
+      return;
+    }
+    _set(troop: updated);
+    await _remember(state.value.user, updated);
+    if (updated.seesAll != current.seesAll && _roleSub != null) {
+      await _startSync(updated, state.value.user ?? _cloud?.currentUser);
       _applyRole(role);
-      final current = state.value.troop;
-      if (current != null && current.role != role) {
-        final updated = TroopInfo(
-          id: current.id,
-          name: current.name,
-          joinCode: current.joinCode,
-          role: role,
-        );
-        _set(troop: updated);
-        await _remember(state.value.user, updated);
-      }
-    });
-    await sync.start(troop.id);
+    }
+  }
+
+  /// Reads this account's member record again for who they are in the
+  /// troop. Without a connection it keeps what this device has.
+  Future<void> refreshMembership() async {
+    final cloud = _cloud;
+    final current = state.value.troop;
+    if (cloud == null || current == null) return;
+    TroopInfo? fresh;
+    try {
+      fresh = await cloud.myTroop();
+    } catch (_) {
+      return;
+    }
+    final now = state.value.troop;
+    if (fresh == null || now == null || fresh.id != now.id) return;
+    await _updateMembership(
+      role: fresh.role,
+      relation: fresh.relation,
+      scouts: fresh.scouts,
+      approved: fresh.approved,
+    );
   }
 
   void _applyRole(PermissionLevel role, {CloudUser? user}) {
@@ -348,6 +421,24 @@ class CloudSession {
     final troop = await _cloud!.joinTroop(code);
     await _enterTroop(troop, download: true);
     return troop;
+  }
+
+  /// Says who this account is in the troop: a parent (and of which
+  /// Scouts), a Scout (and which one) or an adult leader.
+  Future<void> setMyRelation(
+    MemberRelation relation,
+    List<String> scouts,
+  ) async {
+    final troop = state.value.troop;
+    final user = state.value.user ?? _cloud?.currentUser;
+    if (troop == null || user == null) return;
+    await _cloud!.setRelation(troop.id, user.uid, relation, scouts);
+    final updated = troop.copyWith(
+      relation: relation,
+      scouts: relation == MemberRelation.leader ? const [] : scouts,
+    );
+    _set(troop: updated);
+    await _remember(user, updated);
   }
 
   /// Signs in, then enters the account's troop if it has one. On a device

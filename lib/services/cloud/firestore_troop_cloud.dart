@@ -182,8 +182,29 @@ class FirestoreTroopCloud implements TroopCloud {
       name: troop.data()?['name'] as String? ?? '',
       joinCode: troop.data()?['joinCode'] as String? ?? '',
       role: _level(memberData?['role']),
+      relation: MemberRelation.named(memberData?['relation']),
+      scouts: _names(memberData?['scouts']),
+      approved: memberData?['approved'] == true,
     );
   });
+
+  static TroopMember _member(DocumentSnapshot<Map<String, dynamic>> doc) =>
+      TroopMember(
+        uid: doc.id,
+        name: doc.data()?['name'] as String? ?? '',
+        email: doc.data()?['email'] as String? ?? '',
+        role: _level(doc.data()?['role']),
+        position: doc.data()?['position'] as String? ?? '',
+        relation: MemberRelation.named(doc.data()?['relation']),
+        scouts: _names(doc.data()?['scouts']),
+        approved: doc.data()?['approved'] == true,
+      );
+
+  static List<String> _names(Object? list) => [
+    if (list is List)
+      for (final name in list)
+        if (name is String) name,
+  ];
 
   @override
   Future<TroopInfo> createTroop(String name) => _guard(() async {
@@ -233,13 +254,11 @@ class FirestoreTroopCloud implements TroopCloud {
   });
 
   @override
-  Stream<PermissionLevel?> watchRole(String troopId) => _troop(troopId)
+  Stream<TroopMember?> watchMe(String troopId) => _troop(troopId)
       .collection('members')
       .doc(_uid)
       .snapshots()
-      .map<PermissionLevel?>(
-        (doc) => doc.exists ? _level(doc.data()?['role']) : null,
-      )
+      .map<TroopMember?>((doc) => doc.exists ? _member(doc) : null)
       .transform(
         StreamTransformer.fromHandlers(
           handleError: (error, stackTrace, sink) {
@@ -257,17 +276,16 @@ class FirestoreTroopCloud implements TroopCloud {
   @override
   Future<List<TroopMember>> members(String troopId) => _guard(() async {
     final docs = await _troop(troopId).collection('members').get();
-    return [
-      for (final doc in docs.docs)
-        TroopMember(
-          uid: doc.id,
-          name: doc.data()['name'] as String? ?? '',
-          email: doc.data()['email'] as String? ?? '',
-          role: _level(doc.data()['role']),
-          position: doc.data()['position'] as String? ?? '',
-        ),
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return [for (final doc in docs.docs) _member(doc)]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   });
+
+  @override
+  Stream<List<TroopMember>> watchMembers(String troopId) =>
+      _troop(troopId)
+          .collection('members')
+          .snapshots()
+          .map((snapshot) => [for (final doc in snapshot.docs) _member(doc)]);
 
   @override
   Future<void> setRole(String troopId, String uid, PermissionLevel role) =>
@@ -288,6 +306,68 @@ class FirestoreTroopCloud implements TroopCloud {
                 .doc(uid)
                 .update({'position': position.trim()}),
       );
+
+  @override
+  Future<void> setRelation(
+    String troopId,
+    String uid,
+    MemberRelation relation,
+    List<String> scouts, {
+    bool byAdmin = false,
+  }) => _guard(
+    () => _troop(troopId).collection('members').doc(uid).update({
+      'relation': relation.name,
+      'scouts': relation == MemberRelation.leader ? <String>[] : scouts,
+      // Only an Admin confirms a leader; members can't set this themselves.
+      if (byAdmin) 'approved': relation == MemberRelation.leader,
+    }),
+  );
+
+  // ----------------------------------------------------- Family copies
+
+  DocumentReference<Map<String, dynamic>> _family(String troopId, String uid) =>
+      _troop(troopId).collection('family').doc(uid);
+
+  @override
+  Future<String?> readFamily(String troopId, String uid) => _guard(() async {
+    final header = await _family(troopId, uid).get();
+    if (!header.exists) return null;
+    return _read(header);
+  });
+
+  @override
+  Stream<String?> watchFamily(String troopId, String uid) =>
+      _family(troopId, uid)
+          .snapshots()
+          .asyncMap((header) async {
+            if (!header.exists) return null;
+            // Half-written (parts still arriving): wait for the next change.
+            return await _read(header) ?? '';
+          })
+          .where((text) => text != '');
+
+  @override
+  Future<void> writeFamily(String troopId, String uid, String text) =>
+      _guard(() => _writeParts(_family(troopId, uid), text));
+
+  @override
+  Future<void> deleteFamily(String troopId, String uid) =>
+      _guard(() => _deleteParts(_family(troopId, uid)));
+
+  @override
+  Future<List<String>> readRoster(String troopId) => _guard(() async {
+    final roster = await _troop(troopId)
+        .collection('roster')
+        .doc('names')
+        .get();
+    return _names(roster.data()?['names']);
+  });
+
+  @override
+  Future<void> writeRoster(String troopId, List<String> names) => _guard(
+    () =>
+        _troop(troopId).collection('roster').doc('names').set({'names': names}),
+  );
 
   @override
   Future<void> removeMember(String troopId, String uid) =>
@@ -329,47 +409,56 @@ class FirestoreTroopCloud implements TroopCloud {
 
   @override
   Future<void> write(String troopId, String key, String text) =>
-      _guard(() async {
-        final header = _data(troopId).doc(_docId(key));
-        final version = DateTime.now().microsecondsSinceEpoch;
-        final pieces = <String>[
-          for (var i = 0; i < text.length; i += partSize)
-            text.substring(i, min(i + partSize, text.length)),
-        ];
-        if (pieces.isEmpty) pieces.add('');
-        // Parts first, in batches that stay under Firestore's 10 MB limit,
-        // then the header that points to them, so nobody reads half a value.
-        for (var start = 0; start < pieces.length; start += 20) {
-          final batch = _db.batch();
-          for (var i = start; i < min(start + 20, pieces.length); i++) {
-            batch.set(header.collection('parts').doc('$i'), {
-              'version': version,
-              'text': pieces[i],
-            });
-          }
-          await batch.commit();
-        }
-        final old = await header.get();
-        await header.set({
+      _guard(() => _writeParts(_data(troopId).doc(_docId(key)), text));
+
+  /// Writes [text] under [header] in pieces small enough for Firestore.
+  Future<void> _writeParts(
+    DocumentReference<Map<String, dynamic>> header,
+    String text,
+  ) async {
+    final version = DateTime.now().microsecondsSinceEpoch;
+    final pieces = <String>[
+      for (var i = 0; i < text.length; i += partSize)
+        text.substring(i, min(i + partSize, text.length)),
+    ];
+    if (pieces.isEmpty) pieces.add('');
+    // Parts first, in batches that stay under Firestore's 10 MB limit,
+    // then the header that points to them, so nobody reads half a value.
+    for (var start = 0; start < pieces.length; start += 20) {
+      final batch = _db.batch();
+      for (var i = start; i < min(start + 20, pieces.length); i++) {
+        batch.set(header.collection('parts').doc('$i'), {
           'version': version,
-          'parts': pieces.length,
-          'updatedBy': _uid,
-          'updatedAt': FieldValue.serverTimestamp(),
+          'text': pieces[i],
         });
-        // Remove parts left over from a longer earlier version.
-        final oldCount = old.data()?['parts'] as int? ?? 0;
-        if (oldCount > pieces.length) {
-          final batch = _db.batch();
-          for (var i = pieces.length; i < oldCount; i++) {
-            batch.delete(header.collection('parts').doc('$i'));
-          }
-          await batch.commit();
-        }
-      });
+      }
+      await batch.commit();
+    }
+    final old = await header.get();
+    await header.set({
+      'version': version,
+      'parts': pieces.length,
+      'updatedBy': _uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    // Remove parts left over from a longer earlier version.
+    final oldCount = old.data()?['parts'] as int? ?? 0;
+    if (oldCount > pieces.length) {
+      final batch = _db.batch();
+      for (var i = pieces.length; i < oldCount; i++) {
+        batch.delete(header.collection('parts').doc('$i'));
+      }
+      await batch.commit();
+    }
+  }
 
   @override
-  Future<void> delete(String troopId, String key) => _guard(() async {
-    final header = _data(troopId).doc(_docId(key));
+  Future<void> delete(String troopId, String key) =>
+      _guard(() => _deleteParts(_data(troopId).doc(_docId(key))));
+
+  Future<void> _deleteParts(
+    DocumentReference<Map<String, dynamic>> header,
+  ) async {
     final parts = await header.collection('parts').get();
     final batch = _db.batch();
     for (final part in parts.docs) {
@@ -377,7 +466,7 @@ class FirestoreTroopCloud implements TroopCloud {
     }
     batch.delete(header);
     await batch.commit();
-  });
+  }
 
   @override
   Stream<List<StoredValue>> watch(String troopId) {

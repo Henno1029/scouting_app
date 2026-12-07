@@ -103,9 +103,10 @@ Leaders can each sign in with their own account and share one troop's scouts, ev
 
 1. One leader signs in, then **Starts a new troop**. Everything on that device becomes the troop's data, and they become its Admin.
 2. They share the **join code** with the troop's other adult leaders.
-3. Each leader creates an account and **Joins** with the code. They start as Viewers, and the Admin can make them Editors or Admins.
+3. Each leader creates an account and **Joins** with the code, and says they're an adult leader. They start as Viewers; the Admin confirms them on Troop Members, and can make them Editors or Admins.
+4. Parents and Scouts can join too. They pick which Scouts are theirs and see the calendar and only those Scouts' records.
 
-The troop's data lives in the troop's Firebase project (`troop-manager-welle`), and only its members can read it (see `firestore.rules`). Without an account, the app works on one device as before.
+The troop's data lives in the troop's Firebase project (`troop-manager-welle`). Only its Editors, Admins and confirmed leaders can read all of it; parents and Scouts can read only their own copy, which leaders' devices keep up to date (see `firestore.rules` and SPEC.md, "Families see only their own Scouts"). Without an account, the app works on one device as before.
 
 To check the rules after changing them (needs Java):
 
@@ -117,11 +118,15 @@ firebase deploy --only firestore:rules
 
 ## AI on phones (the troop computer's AI helper)
 
-Ask Your Troop and the AI sorting tools use Ollama on the device. Phones don't have it, so they use the troop computer's instead, through the troop's own Firebase and never any outside AI service. On the computer with Ollama, run `tool/ai_helper/start_ai_helper.bat` (see `tool/ai_helper/README.md`), then an Admin picks it on Troop Members. When that computer is off, questions can be put on queue, and the answer arrives in the app's notification bell. Scanning meal worksheets needs the picture model too: `ollama pull qwen3-vl:8b` on that computer.
+Ask Your Troop and the AI sorting tools use Ollama on the device. Phones don't have it, so they use the troop computer's instead, through the troop's own Firebase and never any outside AI service. On the computer with Ollama, run `tool/ai_helper/start_ai_helper.bat` (see `tool/ai_helper/README.md`), then an Admin picks it on Troop Members. When that computer is off, questions can be put on queue, and the answer arrives in the app's notification bell. Scanning meal worksheets, sign-in sheets and permission slips needs the picture model too: `ollama pull qwen3-vl:8b` on that computer. The skit generator uses `qwen3:8b`, the same as Ask Your Troop.
+
+## Weather
+
+Event pages show the forecast from [Open-Meteo](https://open-meteo.com) (free, no account or key). Only the event's location is sent to it, never anything about Scouts.
 
 ## Leader guide
 
-A one-page guide for the troop's adult leaders is in `docs/Leader_Guide.pdf` (made from `docs/leader_guide.html` with `python tool/make_leader_guide.py`). Print it or share it when leaders join.
+The guide for the troop's adult leaders is in the app: the book icon at the top of the home page, with a print button. Its text is in `lib/services/leader_guide.dart`, and `docs/Leader_Guide.pdf` is a printed copy to share when leaders join (print it again from the app after changing the guide).
 
 ## Tests
 

@@ -35,6 +35,29 @@ service cloud.firestore {
       return isMember(troopId) && role(troopId) == 'admin';
     }
 
+    // Sees all of the troop's Scouts: Editors, Admins, and Viewers an Admin
+    // has confirmed as adult leaders. Parents, Scouts and anyone not yet
+    // confirmed see only the copy shared with them (family/{uid} below).
+    function seesAll(troopId) {
+      return isMember(troopId) && (
+        role(troopId) in ['editor', 'admin']
+        || (get(memberPath(troopId)).data.get('relation', '') == 'leader'
+          && get(memberPath(troopId)).data.get('approved', false) == true));
+    }
+
+    // Who a member is: a parent of one to ten Scouts, one Scout, or an adult
+    // leader (with no Scouts). Leaving it out is fine.
+    function validRelation(data) {
+      return !('relation' in data) || (
+        data.relation in ['parent', 'scout', 'leader']
+        && data.get('scouts', []) is list
+        && (data.relation != 'parent'
+          || (data.get('scouts', []).size() >= 1 && data.get('scouts', []).size() <= 10))
+        && (data.relation != 'scout' || data.get('scouts', []).size() == 1)
+        && (data.relation != 'leader' || data.get('scouts', []).size() == 0)
+      );
+    }
+
     // Each account remembers which troop it belongs to. Only its owner sees it.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
@@ -64,9 +87,10 @@ service cloud.firestore {
       allow delete: if false;
 
       match /members/{uid} {
-        // Members see the member list. Anyone can read their own record, so a
-        // removed member's app learns it was removed instead of being refused.
-        allow read: if isMember(troopId)
+        // Leaders see the member list (it names every family's Scouts).
+        // Anyone can read their own record, so a removed member's app learns
+        // it was removed instead of being refused.
+        allow read: if seesAll(troopId)
           || (signedIn() && uid == request.auth.uid);
         // The troop's creator joins as its first Admin. Anyone else joins as a
         // Viewer, and only with the right join code.
@@ -74,14 +98,26 @@ service cloud.firestore {
           (request.resource.data.role == 'admin'
             && troop(troopId).createdBy == request.auth.uid)
           || (request.resource.data.role == 'viewer'
-            && request.resource.data.joinCode == troop(troopId).joinCode)
+            && request.resource.data.joinCode == troop(troopId).joinCode
+            && !('approved' in request.resource.data)
+            && validRelation(request.resource.data))
         );
-        // Only Admins change roles and positions. A role must be one of the
-        // three levels, and a position a short piece of text.
-        allow update: if isAdmin(troopId)
-          && request.resource.data.role in ['viewer', 'editor', 'admin']
-          && request.resource.data.get('position', '') is string
-          && request.resource.data.get('position', '').size() <= 60;
+        // Only Admins change roles, positions and who someone is, and only
+        // they confirm an adult leader. A role must be one of the three
+        // levels, and a position a short piece of text. Members say who they
+        // are once, themselves, and change nothing else.
+        allow update: if (isAdmin(troopId)
+            && request.resource.data.role in ['viewer', 'editor', 'admin']
+            && request.resource.data.get('position', '') is string
+            && request.resource.data.get('position', '').size() <= 60
+            && request.resource.data.get('approved', false) is bool
+            && validRelation(request.resource.data))
+          || (signedIn() && uid == request.auth.uid
+            && !('relation' in resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['relation', 'scouts'])
+            && 'relation' in request.resource.data
+            && validRelation(request.resource.data));
         // Admins can remove members, and anyone can leave.
         allow delete: if isAdmin(troopId) || (signedIn() && uid == request.auth.uid);
       }
@@ -114,7 +150,7 @@ service cloud.firestore {
           && request.resource.data.askedBy == request.auth.uid
           && request.resource.data.status == 'waiting'
           && request.resource.data.seen == false
-          && request.resource.data.kind in ['ask', 'types', 'section', 'scan', 'signin']
+          && request.resource.data.kind in ['ask', 'types', 'section', 'scan', 'signin', 'slip', 'skit']
           && (request.resource.data.kind == 'ask' || isEditor(troopId))
           && request.resource.data.label is string
           && request.resource.data.label.size() <= 300
@@ -135,14 +171,36 @@ service cloud.firestore {
           && (resource.data.askedBy == request.auth.uid || isAiHelper());
       }
 
+      // The troop's whole copy: every Scout's records.
       match /data/{key} {
-        allow read: if isMember(troopId);
+        allow read: if seesAll(troopId);
         allow write: if isEditor(troopId);
 
         match /parts/{part} {
-          allow read: if isMember(troopId);
+          allow read: if seesAll(troopId);
           allow write: if isEditor(troopId);
         }
+      }
+
+      // Each parent's or Scout's own copy: the calendar, and only their own
+      // Scouts' records. Editors' and Admins' devices write it; only that
+      // member (and leaders) can read it.
+      match /family/{uid} {
+        allow read: if seesAll(troopId)
+          || (isMember(troopId) && uid == request.auth.uid);
+        allow write: if isEditor(troopId);
+
+        match /parts/{part} {
+          allow read: if seesAll(troopId)
+            || (isMember(troopId) && uid == request.auth.uid);
+          allow write: if isEditor(troopId);
+        }
+      }
+
+      // The Scouts' names alone, for new members to say which are theirs.
+      match /roster/{doc} {
+        allow read: if isMember(troopId);
+        allow write: if isEditor(troopId);
       }
     }
   }

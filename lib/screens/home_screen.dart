@@ -1,3 +1,5 @@
+import '../services/health_form_service.dart';
+import '../services/scout_service.dart';
 import '../widgets/notification_bell.dart';
 
 import 'package:flutter/material.dart';
@@ -5,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/branding_service.dart';
 import '../services/cloud/cloud_session.dart';
+import '../services/cloud/sync_service.dart';
 import '../services/permission_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/campsite/campsite_background.dart';
@@ -32,6 +35,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _troopName;
   String? _troopWebsite;
 
+  /// Scouts whose health forms ran out or run out within 30 days.
+  ({int expired, int expiring}) _forms = (expired: 0, expiring: 0);
+
   @override
   void initState() {
     super.initState();
@@ -42,11 +48,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final logo = await BrandingService.loadTroopLogo();
     final name = await BrandingService.loadTroopName();
     final website = await BrandingService.loadTroopWebsite();
+    final forms = HealthFormService.counts(
+      [
+        for (final scout in await ScoutService.load())
+          if ((scout['name'] ?? '').isNotEmpty) scout['name']!,
+      ],
+      await HealthFormService.load(),
+      DateTime.now(),
+    );
     if (!mounted) return;
     setState(() {
       _troopLogo = logo;
       _troopName = name;
       _troopWebsite = website;
+      _forms = forms;
     });
   }
 
@@ -79,12 +94,19 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               const NotificationBell(),
               IconButton(
-                icon: const Icon(Icons.groups_2_outlined),
-                tooltip: permissions.canAdmin
-                    ? 'Troop Members & Positions'
-                    : 'Troop Members',
-                onPressed: () => _open('/members'),
+                icon: const Icon(Icons.menu_book_outlined),
+                tooltip: 'Leader Guide',
+                onPressed: () => _open('/leaderGuide'),
               ),
+              // Parents and Scouts don't see the troop's member list.
+              if (cloud.troop?.seesAll ?? true)
+                IconButton(
+                  icon: const Icon(Icons.groups_2_outlined),
+                  tooltip: permissions.canAdmin
+                      ? 'Troop Members & Positions'
+                      : 'Troop Members',
+                  onPressed: () => _open('/members'),
+                ),
               if (cloud.available)
                 IconButton(
                   icon: Icon(
@@ -159,6 +181,31 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
+                      if (permissions.canEdit &&
+                          _forms.expired + _forms.expiring > 0)
+                        _formsBanner(),
+                      if (CloudSession.instance.sync case final sync?
+                          when cloud.troop != null && !cloud.troop!.seesAll)
+                        ValueListenableBuilder<SyncStatus>(
+                          valueListenable: sync.status,
+                          builder: (context, status, _) =>
+                              status.message == SyncService.waitingForLeader
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: SizedBox(
+                                    width: 260,
+                                    child: Text(
+                                      status.message,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: AppTheme.scoutingWarmGray,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       const SizedBox(height: 8),
                       for (final section in _sections(cloud, permissions))
                         if (section.$2.isNotEmpty) ...[
@@ -168,6 +215,49 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _formsBanner() {
+    final parts = [
+      if (_forms.expired > 0)
+        '${_forms.expired} health form${_forms.expired == 1 ? '' : 's'} '
+            'ran out',
+      if (_forms.expiring > 0)
+        '${_forms.expiring} run${_forms.expiring == 1 ? 's' : ''} out soon',
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: SizedBox(
+        width: 240,
+        child: Material(
+          color: AppTheme.scoutingRed.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _open('/healthForms'),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.medical_information_outlined,
+                    color: AppTheme.scoutingRed,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      parts.join(', '),
+                      style: const TextStyle(color: AppTheme.scoutingRed),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -216,6 +306,17 @@ class _HomeScreenState extends State<HomeScreen> {
             Icons.flag_outlined,
             () => _open('/eagle'),
           ),
+          _Destination(
+            'Patrol Points',
+            Icons.emoji_events_outlined,
+            () => _open('/patrolPoints'),
+          ),
+          if (permissions.canEdit)
+            _Destination(
+              'Health Forms',
+              Icons.medical_information_outlined,
+              () => _open('/healthForms'),
+            ),
         ],
       ),
       (
@@ -236,6 +337,12 @@ class _HomeScreenState extends State<HomeScreen> {
             Icons.mail_outline,
             () => _open('/newsletter'),
           ),
+          if (permissions.canEdit)
+            _Destination(
+              'Skit Generator',
+              Icons.theater_comedy_outlined,
+              () => _open('/skits'),
+            ),
         ],
       ),
       (

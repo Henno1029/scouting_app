@@ -13,28 +13,39 @@ void main() {
   });
 
   Widget app() => MaterialApp(
-        home: const HomeScreen(),
-        routes: {'/members': (_) => const Text('Members page')},
-      );
+    home: const HomeScreen(),
+    routes: {'/members': (_) => const Text('Members page')},
+  );
 
-  testWidgets('Troop Members & Positions is in the top bar for a troop',
-      (tester) async {
+  testWidgets('Troop Members & Positions is in the top bar for a troop', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.groups_2_outlined), findsOneWidget,
-        reason: 'always in the top bar, even before joining a troop');
+    expect(
+      find.byIcon(Icons.groups_2_outlined),
+      findsOneWidget,
+      reason: 'always in the top bar, even before joining a troop',
+    );
 
     PermissionService.useTroopRole(PermissionLevel.admin, name: 'Pat');
     CloudSession.instance.state.value = const CloudState(
       available: true,
       user: CloudUser(uid: 'u1', email: 'pat@example.com', name: 'Pat'),
       troop: TroopInfo(
-          id: 't1', name: 'Troop 1', joinCode: 'X', role: PermissionLevel.admin),
+        id: 't1',
+        name: 'Troop 1',
+        joinCode: 'X',
+        role: PermissionLevel.admin,
+      ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Troop Members & Positions'), findsNothing,
-        reason: 'no longer a button in the list');
+    expect(
+      find.text('Troop Members & Positions'),
+      findsNothing,
+      reason: 'no longer a button in the list',
+    );
     await tester.tap(find.byTooltip('Troop Members & Positions'));
     await tester.pumpAndSettle();
     expect(find.text('Members page'), findsOneWidget);

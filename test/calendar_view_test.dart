@@ -6,8 +6,9 @@ import 'package:scouting_app/screens/event_list_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('calendar jumps to imported events outside the current month',
-      (tester) async {
+  testWidgets('calendar jumps to imported events outside the current month', (
+    tester,
+  ) async {
     final futureYear = DateTime.now().year + 2;
     SharedPreferences.setMockInitialValues({
       'import_calendar': jsonEncode([

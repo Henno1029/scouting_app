@@ -35,6 +35,11 @@ beforeEach(async () => {
     await setDoc(doc(db, 'troops/t1/members/parent'), { role: 'viewer' });
     await setDoc(doc(db, 'troops/t1/data/scouts'), { version: 1, parts: 1 });
     await setDoc(doc(db, 'troops/t1/data/scouts/parts/0'), { version: 1, text: '[]' });
+    for (const uid of ['parent', 'sam', 'claims', 'newbie']) {
+      await setDoc(doc(db, `troops/t1/family/${uid}`), { version: 1, parts: 1 });
+      await setDoc(doc(db, `troops/t1/family/${uid}/parts/0`), { version: 1, text: '{}' });
+    }
+    await setDoc(doc(db, 'troops/t1/roster/names'), { names: ['Sam'] });
   });
 });
 
@@ -42,11 +47,68 @@ const as = (uid) => env.authenticatedContext(uid).firestore();
 const nobody = () => env.unauthenticatedContext().firestore();
 
 describe('reading troop data', () => {
-  it('members can read', async () => {
-    for (const uid of ['leader', 'helper', 'parent']) {
+  it('Editors, Admins and confirmed leaders read everything', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'troops/t1/members/sm'),
+        { role: 'viewer', relation: 'leader', scouts: [], approved: true });
+    });
+    for (const uid of ['leader', 'helper', 'sm']) {
       await assertSucceeds(getDoc(doc(as(uid), 'troops/t1/data/scouts/parts/0')));
       await assertSucceeds(getDocs(collection(as(uid), 'troops/t1/members')));
+      await assertSucceeds(getDoc(doc(as(uid), 'troops/t1/family/parent/parts/0')));
     }
+  });
+
+  it('parents, Scouts and unconfirmed leaders see only their own copy', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await updateDoc(doc(db, 'troops/t1/members/parent'), { relation: 'parent', scouts: ['Sam'] });
+      await setDoc(doc(db, 'troops/t1/members/sam'), { role: 'viewer', relation: 'scout', scouts: ['Sam'] });
+      await setDoc(doc(db, 'troops/t1/members/claims'), { role: 'viewer', relation: 'leader', scouts: [] });
+      await setDoc(doc(db, 'troops/t1/members/newbie'), { role: 'viewer' });
+    });
+    for (const uid of ['parent', 'sam', 'claims', 'newbie']) {
+      // Not the troop's whole copy, nor the member list.
+      await assertFails(getDoc(doc(as(uid), 'troops/t1/data/scouts')));
+      await assertFails(getDoc(doc(as(uid), 'troops/t1/data/scouts/parts/0')));
+      await assertFails(getDocs(collection(as(uid), 'troops/t1/data')));
+      await assertFails(getDocs(collection(as(uid), 'troops/t1/members')));
+      await assertFails(getDoc(doc(as(uid), 'troops/t1/members/leader')));
+      // Their own record and copy, and the names to pick from.
+      await assertSucceeds(getDoc(doc(as(uid), `troops/t1/members/${uid}`)));
+      await assertSucceeds(getDoc(doc(as(uid), `troops/t1/family/${uid}`)));
+      await assertSucceeds(getDoc(doc(as(uid), `troops/t1/family/${uid}/parts/0`)));
+      await assertSucceeds(getDoc(doc(as(uid), 'troops/t1/roster/names')));
+    }
+    // Never another family's copy.
+    await assertFails(getDoc(doc(as('sam'), 'troops/t1/family/parent')));
+    await assertFails(getDoc(doc(as('sam'), 'troops/t1/family/parent/parts/0')));
+    await assertFails(getDocs(collection(as('sam'), 'troops/t1/family')));
+    // Outsiders see none of it.
+    await assertFails(getDoc(doc(as('stranger'), 'troops/t1/family/parent/parts/0')));
+    await assertFails(getDoc(doc(as('stranger'), 'troops/t1/roster/names')));
+  });
+
+  it('only Editors and Admins write the family copies and the names', async () => {
+    const copy = { version: 2, text: '{}' };
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/family/parent/parts/0'), copy));
+    await assertSucceeds(setDoc(doc(as('leader'), 'troops/t1/roster/names'), { names: ['Sam'] }));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/family/parent/parts/0'), copy));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/family/parent'), { version: 2, parts: 1 }));
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/roster/names'), { names: ['Me'] }));
+  });
+
+  it('only an Admin confirms a leader', async () => {
+    const mine = () => doc(as('parent'), 'troops/t1/members/parent');
+    await assertFails(updateDoc(mine(), { relation: 'leader', scouts: [], approved: true }));
+    await assertSucceeds(updateDoc(mine(), { relation: 'leader', scouts: [] }));
+    await assertFails(getDoc(doc(as('parent'), 'troops/t1/data/scouts/parts/0')));
+    await assertFails(updateDoc(doc(as('helper'), 'troops/t1/members/parent'), { approved: true }));
+    await assertSucceeds(updateDoc(doc(as('leader'), 'troops/t1/members/parent'), { approved: true }));
+    await assertSucceeds(getDoc(doc(as('parent'), 'troops/t1/data/scouts/parts/0')));
+    // Nor can someone join already confirmed.
+    await assertFails(setDoc(doc(as('joiner'), 'troops/t1/members/joiner'),
+      { role: 'viewer', joinCode: CODE, relation: 'leader', scouts: [], approved: true }));
   });
 
   it('outsiders and signed-out visitors cannot', async () => {
@@ -75,7 +137,9 @@ describe('joining and roles', () => {
   it('the right join code makes you a Viewer', async () => {
     await assertSucceeds(getDoc(doc(as('newbie'), 'joinCodes', CODE)));
     await assertSucceeds(setDoc(doc(as('newbie'), 'troops/t1/members/newbie'), { role: 'viewer', joinCode: CODE }));
-    await assertSucceeds(getDoc(doc(as('newbie'), 'troops/t1/data/scouts/parts/0')));
+    // Until a leader confirms who they are, only their own copy.
+    await assertFails(getDoc(doc(as('newbie'), 'troops/t1/data/scouts/parts/0')));
+    await assertSucceeds(getDoc(doc(as('newbie'), 'troops/t1/family/newbie/parts/0')));
   });
 
   it('a wrong code, a higher role, or someone else\'s account is refused', async () => {
@@ -93,6 +157,26 @@ describe('joining and roles', () => {
     await assertSucceeds(updateDoc(doc(as('leader'), 'troops/t1/members/helper'), { position: 'Assistant Scoutmaster' }));
     await assertFails(updateDoc(doc(as('helper'), 'troops/t1/members/helper'), { position: 'Scoutmaster' }));
     await assertFails(updateDoc(doc(as('leader'), 'troops/t1/members/helper'), { position: 'x'.repeat(61) }));
+  });
+
+  it('members say once whether they are a parent, a Scout or a leader', async () => {
+    const mine = () => doc(as('parent'), 'troops/t1/members/parent');
+    // Not a valid choice: a Scout is one Scout, a parent has some, a leader none.
+    await assertFails(updateDoc(mine(), { relation: 'scout', scouts: ['Sam', 'Alex'] }));
+    await assertFails(updateDoc(mine(), { relation: 'parent', scouts: [] }));
+    await assertFails(updateDoc(mine(), { relation: 'leader', scouts: ['Sam'] }));
+    await assertFails(updateDoc(mine(), { relation: 'grandparent', scouts: ['Sam'] }));
+    await assertFails(updateDoc(mine(), { relation: 'parent', scouts: Array(11).fill('Sam') }));
+    // Not sneaking in a role or position with it.
+    await assertFails(updateDoc(mine(), { relation: 'parent', scouts: ['Sam'], role: 'editor' }));
+    await assertFails(updateDoc(mine(), { relation: 'parent', scouts: ['Sam'], position: 'Scoutmaster' }));
+    // Not for someone else.
+    await assertFails(updateDoc(doc(as('helper'), 'troops/t1/members/parent'), { relation: 'parent', scouts: ['Sam'] }));
+    await assertSucceeds(updateDoc(mine(), { relation: 'parent', scouts: ['Sam', 'Alex'] }));
+    // Only once: after that, an Admin changes it.
+    await assertFails(updateDoc(mine(), { relation: 'scout', scouts: ['Sam'] }));
+    await assertSucceeds(updateDoc(doc(as('leader'), 'troops/t1/members/parent'), { relation: 'scout', scouts: ['Sam'] }));
+    await assertFails(updateDoc(doc(as('leader'), 'troops/t1/members/parent'), { relation: 'scout', scouts: [] }));
   });
 
   it('only Admins change roles', async () => {
@@ -180,6 +264,16 @@ describe('the AI helper on the troop computer', () => {
   it('only Editors and Admins can send a sign-in sheet to be read', async () => {
     await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'signin')));
     await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'signin')));
+  });
+
+  it('only Editors and Admins can send a permission slip to be read', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'slip')));
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'slip')));
+  });
+
+  it('only Editors and Admins can ask for a campfire skit', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'skit')));
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'skit')));
   });
 
   it('nobody can ask in someone else\'s name or with an answer filled in', async () => {

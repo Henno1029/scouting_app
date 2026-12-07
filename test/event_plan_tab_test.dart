@@ -14,11 +14,17 @@ import 'package:scouting_app/services/ollama_classifier.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  final meeting =
-      Event(id: 'meet', title: 'Troop Night', type: 'Meeting', date: DateTime(2099, 5, 1));
+  final meeting = Event(
+    id: 'meet',
+    title: 'Troop Night',
+    type: 'Meeting',
+    date: DateTime(2099, 5, 1),
+  );
 
-  Future<void> pumpScreen(WidgetTester tester,
-      {OllamaSectionClassifier? classifier}) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    OllamaSectionClassifier? classifier,
+  }) async {
     tester.view.physicalSize = const Size(1000, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -30,7 +36,8 @@ void main() {
       'events': jsonEncode([meeting.toJson()]),
     });
     await tester.pumpWidget(
-        MaterialApp(home: CalculationScreen(sectionClassifier: classifier)));
+      MaterialApp(home: CalculationScreen(sectionClassifier: classifier)),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -49,8 +56,9 @@ void main() {
   Future<EventPlan> savedPlan(WidgetTester tester) async =>
       (await tester.runAsync(() => EventPlanService.load(meeting)))!;
 
-  testWidgets('both tabs exist and print only shows on calculations',
-      (WidgetTester tester) async {
+  testWidgets('both tabs exist and print only shows on calculations', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     expect(find.text('Event Calculations'), findsOneWidget);
     expect(find.byIcon(Icons.print_outlined), findsOneWidget);
@@ -60,27 +68,33 @@ void main() {
     expect(find.text('Choose an event to plan it.'), findsOneWidget);
   });
 
-  testWidgets('the chosen event carries over and loads a starter agenda',
-      (WidgetTester tester) async {
+  testWidgets('the chosen event carries over and loads a starter agenda', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
 
     expect(tester.takeException(), isNull);
-    expect(find.widgetWithText(TextField, 'Breakout Groups (Patrol Meetings)'),
-        findsOneWidget);
+    expect(
+      find.widgetWithText(TextField, 'Breakout Groups (Patrol Meetings)'),
+      findsOneWidget,
+    );
     expect(find.text('Meeting: 90 min'), findsOneWidget);
     expect(find.text('Fill out Meeting Plan'), findsOneWidget);
   });
 
-  testWidgets('edits save automatically and survive leaving the tab',
-      (WidgetTester tester) async {
+  testWidgets('edits save automatically and survive leaving the tab', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Description').first, 'Knot relay');
+      find.widgetWithText(TextField, 'Description').first,
+      'Knot relay',
+    );
     await tester.enterText(find.widgetWithText(TextField, '5').first, '10');
     await tester.pump();
 
@@ -95,11 +109,15 @@ void main() {
   });
 
   OllamaSectionClassifier answering(String section) => OllamaSectionClassifier(
-        client: MockClient((_) async => http.Response(
-              jsonEncode({'response': jsonEncode({'section': section})}),
-              200,
-            )),
-      );
+    client: MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'response': jsonEncode({'section': section}),
+        }),
+        200,
+      ),
+    ),
+  );
 
   Future<void> addRow(WidgetTester tester, String title) async {
     await tester.tap(find.text('Add item'));
@@ -109,8 +127,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('"instruction" goes into Group Instruction',
-      (WidgetTester tester) async {
+  testWidgets('"instruction" goes into Group Instruction', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester, classifier: answering('group'));
     await chooseEvent(tester);
     await openPlans(tester);
@@ -120,14 +139,16 @@ void main() {
     expect(find.text('Put "instruction" in Group Instruction'), findsOneWidget);
     final plan = await savedPlan(tester);
     expect(plan.items.length, 10, reason: 'no extra row is left behind');
-    final section =
-        plan.items.singleWhere((i) => i.title == 'Group Instruction');
+    final section = plan.items.singleWhere(
+      (i) => i.title == 'Group Instruction',
+    );
     expect(section.notes, isEmpty, reason: 'it only repeats the section name');
     expect(section.minutes, 10);
   });
 
-  testWidgets('a descriptive row keeps its words as the description',
-      (WidgetTester tester) async {
+  testWidgets('a descriptive row keeps its words as the description', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester, classifier: answering('game'));
     await chooseEvent(tester);
     await openPlans(tester);
@@ -135,14 +156,16 @@ void main() {
     await addRow(tester, 'relay race');
 
     final plan = await savedPlan(tester);
-    final section =
-        plan.items.singleWhere((i) => i.title == 'Game or Challenge');
+    final section = plan.items.singleWhere(
+      (i) => i.title == 'Game or Challenge',
+    );
     expect(section.notes, 'relay race');
     expect(find.widgetWithText(TextField, 'relay race'), findsOneWidget);
   });
 
-  testWidgets('Undo puts the row back and it is not sorted again',
-      (WidgetTester tester) async {
+  testWidgets('Undo puts the row back and it is not sorted again', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester, classifier: answering('preopening'));
     await chooseEvent(tester);
     await openPlans(tester);
@@ -163,8 +186,9 @@ void main() {
     expect(plan.items.length, 11);
   });
 
-  testWidgets('a name matching a section sorts without asking Ollama',
-      (WidgetTester tester) async {
+  testWidgets('a name matching a section sorts without asking Ollama', (
+    WidgetTester tester,
+  ) async {
     var asked = false;
     await pumpScreen(
       tester,
@@ -181,12 +205,15 @@ void main() {
     await addRow(tester, 'patrol meetings');
 
     expect(asked, isFalse);
-    expect(find.text('Put "patrol meetings" in Breakout Groups (Patrol Meetings)'),
-        findsOneWidget);
+    expect(
+      find.text('Put "patrol meetings" in Breakout Groups (Patrol Meetings)'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('without Ollama, the row stays and says why',
-      (WidgetTester tester) async {
+  testWidgets('without Ollama, the row stays and says why', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(
       tester,
       classifier: OllamaSectionClassifier(
@@ -200,8 +227,9 @@ void main() {
     expect((await savedPlan(tester)).items.length, 11);
   });
 
-  testWidgets('with no matching section, the row stays and says why',
-      (WidgetTester tester) async {
+  testWidgets('with no matching section, the row stays and says why', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester, classifier: answering('none'));
     await chooseEvent(tester);
     await openPlans(tester);
@@ -210,8 +238,9 @@ void main() {
     expect((await savedPlan(tester)).items.length, 11);
   });
 
-  testWidgets('worksheet rows are never sent to Ollama',
-      (WidgetTester tester) async {
+  testWidgets('worksheet rows are never sent to Ollama', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(1000, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -226,47 +255,55 @@ void main() {
         ).toJson(),
       ]),
     });
-    await tester.pumpWidget(MaterialApp(
-      home: CalculationScreen(
-        sectionClassifier: OllamaSectionClassifier(
-          client: MockClient((_) async {
-            asked = true;
-            return http.Response('{}', 500);
-          }),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalculationScreen(
+          sectionClassifier: OllamaSectionClassifier(
+            client: MockClient((_) async {
+              asked = true;
+              return http.Response('{}', 500);
+            }),
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await chooseEvent(tester);
     await openPlans(tester);
 
     await tester.enterText(
-        find.widgetWithText(TextField, 'Choose a location'), 'instruction');
+      find.widgetWithText(TextField, 'Choose a location'),
+      'instruction',
+    );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     expect(asked, isFalse);
   });
 
-  testWidgets('form section names are locked, added rows are not',
-      (WidgetTester tester) async {
+  testWidgets('form section names are locked, added rows are not', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
 
     final section = tester.widget<TextField>(
-        find.widgetWithText(TextField, 'Closing'));
+      find.widgetWithText(TextField, 'Closing'),
+    );
     expect(section.readOnly, isTrue);
 
     await tester.tap(find.text('Add item'));
     await tester.pump();
     final added = tester.widget<TextField>(
-        find.widgetWithText(TextField, 'Item').last);
+      find.widgetWithText(TextField, 'Item').last,
+    );
     expect(added.readOnly, isFalse);
   });
 
-  testWidgets('items can be added, moved and removed',
-      (WidgetTester tester) async {
+  testWidgets('items can be added, moved and removed', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
@@ -290,30 +327,40 @@ void main() {
     expect(find.widgetWithText(TextField, 'Opening Ceremony'), findsNothing);
   });
 
-  testWidgets('requirements show who needs them and can be ticked',
-      (WidgetTester tester) async {
+  testWidgets('requirements show who needs them and can be ticked', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
 
     expect(find.textContaining('1 of 2 scouts need this'), findsWidgets);
-    expect(find.widgetWithText(CheckboxListTile, 'Scout 1a'), findsNothing,
-        reason: 'Alex has already earned Scout rank');
+    expect(
+      find.widgetWithText(CheckboxListTile, 'Scout 1a'),
+      findsNothing,
+      reason: 'Alex has already earned Scout rank',
+    );
 
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Tenderfoot 1c'));
     await tester.pump();
     final plan = await savedPlan(tester);
     expect(plan.requirements, {'Tenderfoot 1c'});
 
-    expect(find.widgetWithText(CheckboxListTile, 'First Class 7f'), findsNothing);
+    expect(
+      find.widgetWithText(CheckboxListTile, 'First Class 7f'),
+      findsNothing,
+    );
     await tester.tap(find.textContaining('Show all'));
     await tester.pump();
     expect(
-        find.widgetWithText(CheckboxListTile, 'First Class 7f'), findsOneWidget);
+      find.widgetWithText(CheckboxListTile, 'First Class 7f'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('Save writes the plan to the event, typing alone does not',
-      (WidgetTester tester) async {
+  testWidgets('Save writes the plan to the event, typing alone does not', (
+    WidgetTester tester,
+  ) async {
     await pumpScreen(tester);
     await chooseEvent(tester);
     await openPlans(tester);
@@ -329,12 +376,16 @@ void main() {
     events = (await tester.runAsync(EventService.load))!;
     expect(events.single.description, contains('Notes: Bring rope'));
     expect(find.text('Plan saved to the calendar'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Bring rope'), findsOneWidget,
-        reason: 'the tab keeps the plan open after saving');
+    expect(
+      find.widgetWithText(TextField, 'Bring rope'),
+      findsOneWidget,
+      reason: 'the tab keeps the plan open after saving',
+    );
   });
 
-  testWidgets('a campout appears once and Save reaches every day',
-      (WidgetTester tester) async {
+  testWidgets('a campout appears once and Save reaches every day', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(1000, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -374,11 +425,15 @@ void main() {
     for (final event in events) {
       expect(event.description, contains('Bring tents'));
     }
-    expect(find.text('Plan saved to all 3 days on the calendar'), findsOneWidget);
+    expect(
+      find.text('Plan saved to all 3 days on the calendar'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('the saved plan shows in the calendar day sheet',
-      (WidgetTester tester) async {
+  testWidgets('the saved plan shows in the calendar day sheet', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(1000, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

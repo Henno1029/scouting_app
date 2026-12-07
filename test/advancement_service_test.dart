@@ -61,8 +61,9 @@ void main() {
   });
 
   test('lists earned advancement including plural Merit Badges type', () async {
-    final entries =
-        await AdvancementService.importedAdvancements('Henry Welle');
+    final entries = await AdvancementService.importedAdvancements(
+      'Henry Welle',
+    );
     final types = entries.map((entry) => entry.type).toSet();
     expect(types, containsAll(['Merit Badges', 'Rank', 'Awards']));
     expect(entries.length, 3);
@@ -74,18 +75,19 @@ void main() {
   });
 
   test('only matches the requested scout', () async {
-    final entries =
-        await AdvancementService.importedAdvancements('Henry Welle');
+    final entries = await AdvancementService.importedAdvancements(
+      'Henry Welle',
+    );
     expect(entries.any((entry) => entry.title == 'Cooking MB'), isFalse);
   });
 
   test('requirement rows are separated from earned advancement', () async {
-    final earned =
-        await AdvancementService.importedAdvancements('Henry Welle');
+    final earned = await AdvancementService.importedAdvancements('Henry Welle');
     expect(earned.any((entry) => entry.isRequirement), isFalse);
 
-    final requirements =
-        await AdvancementService.importedRequirements('Henry Welle');
+    final requirements = await AdvancementService.importedRequirements(
+      'Henry Welle',
+    );
     expect(requirements.length, 1);
     expect(requirements.single.type, contains('Requirements'));
   });
@@ -93,10 +95,14 @@ void main() {
   test('the shared index gives the same answers as a single lookup', () async {
     final index = await AdvancementIndex.load();
     final single = await AdvancementService.importedAdvancements('Henry Welle');
-    expect(index.advancements('Henry Welle').map((e) => e.title),
-        single.map((e) => e.title));
-    expect(index.requirements('Henry Welle').single.title,
-        'Camp at least 20 nights');
+    expect(
+      index.advancements('Henry Welle').map((e) => e.title),
+      single.map((e) => e.title),
+    );
+    expect(
+      index.requirements('Henry Welle').single.title,
+      'Camp at least 20 nights',
+    );
     expect(index.rank('Henry Welle'), 'Life');
     expect(index.advancements('Someone Else').single.title, 'Cooking MB');
     expect(index.advancements('Nobody Here'), isEmpty);

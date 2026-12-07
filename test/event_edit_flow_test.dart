@@ -22,18 +22,21 @@ void main() {
 
   Future<void> renameInDialog(WidgetTester tester) async {
     await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ).first,
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .first,
       'Renamed',
     );
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('pencil on a month list tile edits the event',
-      (WidgetTester tester) async {
+  testWidgets('pencil on a month list tile edits the event', (
+    WidgetTester tester,
+  ) async {
     await pumpCalendar(tester);
 
     await tester.tap(find.byTooltip('Edit event'));
@@ -46,8 +49,9 @@ void main() {
     expect(events.single.title, 'Renamed');
   });
 
-  testWidgets('pencil in the day sheet edits the event and closes the sheet',
-      (WidgetTester tester) async {
+  testWidgets('pencil in the day sheet edits the event and closes the sheet', (
+    WidgetTester tester,
+  ) async {
     await pumpCalendar(tester);
 
     // Tap the day on the calendar; the list below opens Event Detail.
@@ -64,8 +68,9 @@ void main() {
     expect(find.text('Renamed'), findsWidgets);
   });
 
-  testWidgets('cancelling the dialog changes nothing',
-      (WidgetTester tester) async {
+  testWidgets('cancelling the dialog changes nothing', (
+    WidgetTester tester,
+  ) async {
     await pumpCalendar(tester);
 
     await tester.tap(find.byTooltip('Edit event'));

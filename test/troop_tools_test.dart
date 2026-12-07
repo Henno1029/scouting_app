@@ -28,11 +28,36 @@ void main() {
         {'name': 'Sam Tester', 'rank': 'Tenderfoot', 'patrol': 'Hawk'},
       ]),
       'events': jsonEncode([
-        {'id': 'm1', 'title': 'Troop Meeting', 'type': 'Meeting', 'date': '2026-11-02'},
-        {'id': 'm2', 'title': 'Troop Meeting', 'type': 'Meeting', 'date': '2026-11-09'},
-        {'id': 'm3', 'title': 'Troop Meeting', 'type': 'Meeting', 'date': '2026-11-16'},
-        {'id': 'hike', 'title': 'Fall Hike', 'type': 'Hike', 'date': '2026-11-14'},
-        {'id': 'off', 'title': 'No meeting', 'type': 'No Meeting', 'date': '2026-11-23'},
+        {
+          'id': 'm1',
+          'title': 'Troop Meeting',
+          'type': 'Meeting',
+          'date': '2026-11-02',
+        },
+        {
+          'id': 'm2',
+          'title': 'Troop Meeting',
+          'type': 'Meeting',
+          'date': '2026-11-09',
+        },
+        {
+          'id': 'm3',
+          'title': 'Troop Meeting',
+          'type': 'Meeting',
+          'date': '2026-11-16',
+        },
+        {
+          'id': 'hike',
+          'title': 'Fall Hike',
+          'type': 'Hike',
+          'date': '2026-11-14',
+        },
+        {
+          'id': 'off',
+          'title': 'No meeting',
+          'type': 'No Meeting',
+          'date': '2026-11-23',
+        },
       ]),
       ...extra,
     });
@@ -52,10 +77,10 @@ void main() {
     test('statistics count meetings each scout came to', () async {
       seed();
       await AttendanceService.save(await groupOf('m1'), {'Alex Tester'});
-      await AttendanceService.save(
-        await groupOf('m2'),
-        {'Alex Tester', 'Sam Tester'},
-      );
+      await AttendanceService.save(await groupOf('m2'), {
+        'Alex Tester',
+        'Sam Tester',
+      });
       // A hike isn't a meeting, so it doesn't count.
       await AttendanceService.save(await groupOf('hike'), {'Sam Tester'});
 
@@ -72,13 +97,14 @@ void main() {
       expect(stats.attendanceRate, 0.75);
     });
 
-    testWidgets('Take Attendance opens today\'s meeting and saves it',
-        (tester) async {
+    testWidgets('Take Attendance opens today\'s meeting and saves it', (
+      tester,
+    ) async {
       bigScreen(tester);
       seed();
-      await tester.pumpWidget(MaterialApp(
-        home: TakeAttendanceScreen(now: DateTime(2026, 11, 9, 19)),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(home: TakeAttendanceScreen(now: DateTime(2026, 11, 9, 19))),
+      );
       await tester.pumpAndSettle();
       expect(find.text('11/9/2026 - Troop Meeting'), findsOneWidget);
       expect(find.text('0 of 2 here'), findsOneWidget);
@@ -92,23 +118,30 @@ void main() {
       expect((await AttendanceService.load('m2')).scouts, {'Sam Tester'});
     });
 
-    testWidgets('with no meeting today, the latest one is picked',
-        (tester) async {
+    testWidgets('with no meeting today, the latest one is picked', (
+      tester,
+    ) async {
       bigScreen(tester);
       seed();
-      await tester.pumpWidget(MaterialApp(
-        home: TakeAttendanceScreen(now: DateTime(2026, 11, 12)),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(home: TakeAttendanceScreen(now: DateTime(2026, 11, 12))),
+      );
       await tester.pumpAndSettle();
       expect(find.text('11/9/2026 - Troop Meeting'), findsOneWidget);
     });
 
-    testWidgets('the Calculation Page ticks who was at the event',
-        (tester) async {
+    testWidgets('the Calculation Page ticks who was at the event', (
+      tester,
+    ) async {
       bigScreen(tester);
       seed({
         'events': jsonEncode([
-          {'id': 'future', 'title': 'Park Cleanup', 'type': 'Service Project', 'date': '2099-05-01'},
+          {
+            'id': 'future',
+            'title': 'Park Cleanup',
+            'type': 'Service Project',
+            'date': '2099-05-01',
+          },
         ]),
       });
       await AttendanceService.save(await groupOf('future'), {'Sam Tester'});
@@ -119,11 +152,12 @@ void main() {
       await tester.tap(find.textContaining('Park Cleanup').last);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Filled in from the attendance'),
-          findsOneWidget);
+      expect(
+        find.textContaining('Filled in from the attendance'),
+        findsOneWidget,
+      );
       bool ticked(String name) => tester
-          .widget<CheckboxListTile>(
-              find.widgetWithText(CheckboxListTile, name))
+          .widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, name))
           .value!;
       expect(ticked('Sam Tester'), isTrue);
       expect(ticked('Alex Tester'), isFalse);
@@ -136,7 +170,10 @@ void main() {
       var paperwork = const EventPaperwork()
           .withCost('\$25')
           .withScout('Alex Tester', const ScoutPaperwork(slip: true))
-          .withScout('Sam Tester', const ScoutPaperwork(slip: true, paid: true));
+          .withScout(
+            'Sam Tester',
+            const ScoutPaperwork(slip: true, paid: true),
+          );
       await PaperworkService.save('hike', paperwork);
       paperwork = await PaperworkService.load('hike');
       expect(paperwork.costAmount, 25);
@@ -149,26 +186,29 @@ void main() {
       expect(paperwork.scouts.keys, ['Sam Tester']);
     });
 
-    testWidgets('ticking a box saves it, and shows the money in',
-        (tester) async {
+    testWidgets('ticking a box saves it, and shows the money in', (
+      tester,
+    ) async {
       bigScreen(tester);
       seed({
         'event_paperwork': jsonEncode({
           'hike': {'cost': '10', 'scouts': {}},
         }),
       });
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: EventPaperworkCard(
-              eventId: 'hike',
-              scouts: ['Alex Tester', 'Sam Tester'],
-              going: {'Alex Tester', 'Sam Tester'},
-              canEdit: true,
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: EventPaperworkCard(
+                eventId: 'hike',
+                scouts: ['Alex Tester', 'Sam Tester'],
+                going: {'Alex Tester', 'Sam Tester'},
+                canEdit: true,
+              ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(find.text('Paid: 0 of 2'), findsOneWidget);
 
@@ -176,8 +216,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Paid: 1 of 2'), findsOneWidget);
       expect(find.text('\$10 of \$20 collected'), findsOneWidget);
-      expect((await PaperworkService.load('hike')).of('Alex Tester').paid,
-          isTrue);
+      expect(
+        (await PaperworkService.load('hike')).of('Alex Tester').paid,
+        isTrue,
+      );
     });
   });
 
@@ -193,14 +235,17 @@ void main() {
       expect(counselor.counsels('Cooking'), isFalse);
     });
 
-    testWidgets('added on the list, then suggested by the planner',
-        (tester) async {
+    testWidgets('added on the list, then suggested by the planner', (
+      tester,
+    ) async {
       bigScreen(tester);
       seed({'badge_planner_list': 'First Aid\nCooking'});
-      await tester.pumpWidget(MaterialApp(
-        home: const BadgePlannerScreen(),
-        routes: {'/counselors': (_) => const CounselorsScreen()},
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: const BadgePlannerScreen(),
+          routes: {'/counselors': (_) => const CounselorsScreen()},
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('No counselor listed'), findsNWidgets(2));
 
@@ -209,15 +254,20 @@ void main() {
       await tester.tap(find.text('Add counselor'));
       await tester.pumpAndSettle();
       await tester.enterText(
-          find.widgetWithText(TextField, 'Name'), 'Pat Leader');
+        find.widgetWithText(TextField, 'Name'),
+        'Pat Leader',
+      );
       await tester.enterText(
-          find.widgetWithText(TextField, 'Merit badges they counsel'),
-          'First Aid, Swimming');
+        find.widgetWithText(TextField, 'Merit badges they counsel'),
+        'First Aid, Swimming',
+      );
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Pat Leader'), findsOneWidget);
-      expect((await CounselorService.load()).single.badges,
-          ['First Aid', 'Swimming']);
+      expect((await CounselorService.load()).single.badges, [
+        'First Aid',
+        'Swimming',
+      ]);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -226,19 +276,22 @@ void main() {
     });
   });
 
-  testWidgets('a newer version offers a reload, which can wait',
-      (tester) async {
+  testWidgets('a newer version offers a reload, which can wait', (
+    tester,
+  ) async {
     final updates = UpdateService.instance;
     addTearDown(() => updates.available.value = false);
-    await tester.pumpWidget(const MaterialApp(
-      home: UpdateBanner(child: Text('Troop home')),
-    ));
+    await tester.pumpWidget(
+      const MaterialApp(home: UpdateBanner(child: Text('Troop home'))),
+    );
     expect(find.text('Reload'), findsNothing);
 
     updates.available.value = true;
     await tester.pump();
-    expect(find.text('A new version of Troop Manager is ready.'),
-        findsOneWidget);
+    expect(
+      find.text('A new version of Troop Manager is ready.'),
+      findsOneWidget,
+    );
     expect(find.text('Troop home'), findsOneWidget);
 
     await tester.tap(find.text('Later'));

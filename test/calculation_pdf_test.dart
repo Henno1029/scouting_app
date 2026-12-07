@@ -28,11 +28,13 @@ void main() {
       event: event,
       troopName: 'Troop 000',
       results: [
-        resultFor(const ScoutProgress(
-          name: 'Alex Tester',
-          rank: 'Second Class',
-          unreadableRows: 2,
-        )),
+        resultFor(
+          const ScoutProgress(
+            name: 'Alex Tester',
+            rank: 'Second Class',
+            unreadableRows: 2,
+          ),
+        ),
         resultFor(const ScoutProgress(name: 'Sam Tester', rank: 'Eagle')),
       ],
     );
@@ -40,23 +42,23 @@ void main() {
     expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
   });
 
-  test('characters the default PDF font lacks do not break the build',
-      () async {
-    final bytes = await CalculationPdfService.build(
-      event: Event(
-        id: 'unicode',
-        title: 'Scout’s Day — Café … \u{1F3D5}',
-        type: 'Campout',
-        date: DateTime(2099, 10, 2),
-      ),
-      troopName: 'Troop № 000',
-      results: [
-        resultFor(const ScoutProgress(name: 'Łukasz 李 Tester')),
-      ],
-    );
+  test(
+    'characters the default PDF font lacks do not break the build',
+    () async {
+      final bytes = await CalculationPdfService.build(
+        event: Event(
+          id: 'unicode',
+          title: 'Scout’s Day — Café … \u{1F3D5}',
+          type: 'Campout',
+          date: DateTime(2099, 10, 2),
+        ),
+        troopName: 'Troop № 000',
+        results: [resultFor(const ScoutProgress(name: 'Łukasz 李 Tester'))],
+      );
 
-    expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
-  });
+      expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
+    },
+  );
 
   test('common punctuation is swapped for versions the font can draw', () {
     expect(
@@ -70,8 +72,7 @@ void main() {
       event: event,
       troopName: 'Troop 000',
       results: [
-        for (var i = 0; i < 40; i++)
-          resultFor(ScoutProgress(name: 'Scout $i')),
+        for (var i = 0; i < 40; i++) resultFor(ScoutProgress(name: 'Scout $i')),
       ],
     );
 

@@ -60,10 +60,7 @@ void main() {
   });
 
   test('deleted manual event stays deleted', () async {
-    await EventService.add(const Event(
-      id: 'manual-event-1',
-      title: 'Manual',
-    ));
+    await EventService.add(const Event(id: 'manual-event-1', title: 'Manual'));
 
     final events = await EventService.load();
     expect(events.length, 1);
@@ -76,14 +73,14 @@ void main() {
   });
 
   Event edited(Event event, String title) => Event(
-        id: event.id,
-        title: title,
-        date: DateTime(2027, 7, 1),
-        location: 'Lake',
-        type: 'Holiday',
-        description: 'Bring a tent',
-        activities: event.activities,
-      );
+    id: event.id,
+    title: title,
+    date: DateTime(2027, 7, 1),
+    location: 'Lake',
+    type: 'Holiday',
+    description: 'Bring a tent',
+    activities: event.activities,
+  );
 
   test('editing an imported event keeps one copy with the same id', () async {
     await seedImport();
@@ -122,18 +119,20 @@ void main() {
     expect((await EventService.load()).single.title, 'Edited');
   });
 
-  test('re-importing after deleting an edited event restores the original',
-      () async {
-    await seedImport();
-    final original = (await EventService.load()).single;
-    await EventService.update(edited(original, 'Edited'));
-    await EventService.delete(original.id);
+  test(
+    're-importing after deleting an edited event restores the original',
+    () async {
+      await seedImport();
+      final original = (await EventService.load()).single;
+      await EventService.update(edited(original, 'Edited'));
+      await EventService.delete(original.id);
 
-    await seedImport();
-    await EventService.clearDeletedImports('import_calendar');
+      await seedImport();
+      await EventService.clearDeletedImports('import_calendar');
 
-    expect((await EventService.load()).single.title, 'Summer Camp');
-  });
+      expect((await EventService.load()).single.title, 'Summer Camp');
+    },
+  );
 
   test('editing a manual event replaces it in place', () async {
     await EventService.add(const Event(id: 'manual-1', title: 'Manual'));

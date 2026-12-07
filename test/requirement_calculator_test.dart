@@ -12,26 +12,32 @@ void main() {
       Event(id: type, title: type, type: type, date: DateTime(2099, 1, 1));
 
   List<String> ids(String type, ScoutProgress progress) =>
-      RequirementCalculator.available(eventOfType(type), progress)
-          .map((r) => '${r.rank} ${r.id}')
-          .toList();
+      RequirementCalculator.available(
+        eventOfType(type),
+        progress,
+      ).map((r) => '${r.rank} ${r.id}').toList();
 
   const newScout = ScoutProgress(name: 'Test Scout');
 
-  Map<String, String> row(String type, String title,
-          {String date = '01/01/2025'}) =>
-      {
-        'firstName': 'Test',
-        'lastName': 'Scout',
-        'advancementType': type,
-        'advancement': title,
-        'dateCompleted': date,
-      };
+  Map<String, String> row(
+    String type,
+    String title, {
+    String date = '01/01/2025',
+  }) => {
+    'firstName': 'Test',
+    'lastName': 'Scout',
+    'advancementType': type,
+    'advancement': title,
+    'dateCompleted': date,
+  };
 
-  Future<ScoutProgress> loadWith(List<Map<String, String>> rows,
-      {String storedRank = ''}) {
-    SharedPreferences.setMockInitialValues(
-        {'import_advancement': jsonEncode(rows)});
+  Future<ScoutProgress> loadWith(
+    List<Map<String, String>> rows, {
+    String storedRank = '',
+  }) {
+    SharedPreferences.setMockInitialValues({
+      'import_advancement': jsonEncode(rows),
+    });
     return RequirementCalculator.load('Test Scout', storedRank);
   }
 
@@ -76,10 +82,9 @@ void main() {
       ids('Service', const ScoutProgress(name: 'T', rank: 'First Class')),
       ['Star 4'],
     );
-    expect(
-      ids('Service', const ScoutProgress(name: 'T', rank: 'Star')),
-      ['Life 4'],
-    );
+    expect(ids('Service', const ScoutProgress(name: 'T', rank: 'Star')), [
+      'Life 4',
+    ]);
     expect(
       ids('Service', const ScoutProgress(name: 'T', rank: 'Life')),
       isEmpty,
@@ -106,19 +111,30 @@ void main() {
   });
 
   test('rows are tied to the right rank', () {
-    expect(RequirementCalculator.rankOfRow('Tenderfoot Rank Requirements', '1a'),
-        'Tenderfoot');
-    expect(RequirementCalculator.rankOfRow('Scout Rank Requirements', '1a'),
-        'Scout');
-    expect(RequirementCalculator.rankOfRow('Star Scout Rank Requirements', '4'),
-        'Star');
-    expect(RequirementCalculator.rankOfRow('Rank Requirements', 'First Class 3b'),
-        'First Class');
     expect(
-        RequirementCalculator.rankOfRow('Camping Merit Badge Requirements', '1a'),
-        isNull);
-    expect(RequirementCalculator.rankOfRow('Nova Award Requirements', '1a'),
-        isNull);
+      RequirementCalculator.rankOfRow('Tenderfoot Rank Requirements', '1a'),
+      'Tenderfoot',
+    );
+    expect(
+      RequirementCalculator.rankOfRow('Scout Rank Requirements', '1a'),
+      'Scout',
+    );
+    expect(
+      RequirementCalculator.rankOfRow('Star Scout Rank Requirements', '4'),
+      'Star',
+    );
+    expect(
+      RequirementCalculator.rankOfRow('Rank Requirements', 'First Class 3b'),
+      'First Class',
+    );
+    expect(
+      RequirementCalculator.rankOfRow('Camping Merit Badge Requirements', '1a'),
+      isNull,
+    );
+    expect(
+      RequirementCalculator.rankOfRow('Nova Award Requirements', '1a'),
+      isNull,
+    );
   });
 
   test('completed requirements from imports are removed', () async {
@@ -136,10 +152,9 @@ void main() {
   });
 
   test('imported rank wins over stored rank', () async {
-    final progress = await loadWith(
-      [row('Rank', 'Second Class Scout Rank')],
-      storedRank: 'Tenderfoot',
-    );
+    final progress = await loadWith([
+      row('Rank', 'Second Class Scout Rank'),
+    ], storedRank: 'Tenderfoot');
     expect(progress.rank, 'Second Class');
   });
 
@@ -156,15 +171,18 @@ void main() {
     expect(progress.unreadableRows, 1);
   });
 
-  test('requirement text stored as type Rank does not raise the rank', () async {
-    final progress = await loadWith([
-      row('Rank', 'Identify 10 kinds of wildlife'),
-      row('Rank', 'Start a fire'),
-      row('Rank', 'Tenderfoot Rank'),
-    ]);
-    expect(progress.rank, 'Tenderfoot');
-    expect(progress.unreadableRows, 2);
-  });
+  test(
+    'requirement text stored as type Rank does not raise the rank',
+    () async {
+      final progress = await loadWith([
+        row('Rank', 'Identify 10 kinds of wildlife'),
+        row('Rank', 'Start a fire'),
+        row('Rank', 'Tenderfoot Rank'),
+      ]);
+      expect(progress.rank, 'Tenderfoot');
+      expect(progress.unreadableRows, 2);
+    },
+  );
 
   test('rankFromTitle only matches a whole rank title', () {
     expect(AdvancementService.rankFromTitle('Life Scout Rank'), 'Life');

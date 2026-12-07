@@ -11,13 +11,10 @@ February\tSkills for First Aid Meet\t2/3/2027\t2/10/2027\t2/17/2027\t2/24/2027\t
 ''';
 
 void main() {
-  final drafts = ProgramGridParser.parse(
-    CsvImportService.decodeRows(_fixture),
-  );
+  final drafts = ProgramGridParser.parse(CsvImportService.decodeRows(_fixture));
 
   test('weekly meeting dates come from the months top date row', () {
-    final meetings =
-        drafts.where((d) => d.type == 'Meeting').toList();
+    final meetings = drafts.where((d) => d.type == 'Meeting').toList();
     expect(meetings.length, 8, reason: '4 January + 4 February meetings');
     expect(
       meetings.first.date,
@@ -27,13 +24,15 @@ void main() {
     expect(meetings[1].date, DateTime(2027, 1, 13));
     expect(meetings[2].date, DateTime(2027, 1, 20));
     expect(meetings[3].date, DateTime(2027, 1, 27));
-    expect(meetings[4].date, DateTime(2027, 2, 3),
-        reason: 'first week of February is the next month block');
+    expect(
+      meetings[4].date,
+      DateTime(2027, 2, 3),
+      reason: 'first week of February is the next month block',
+    );
   });
 
   test('meeting titles and notes use the detail row + program feature', () {
-    final meetings =
-        drafts.where((d) => d.type == 'Meeting').toList();
+    final meetings = drafts.where((d) => d.type == 'Meeting').toList();
     expect(meetings[0].title, 'Sled assessment');
     expect(meetings[0].notes, contains('Week 1'));
     expect(meetings[0].notes, contains('Skills for Klondike'));
@@ -78,35 +77,47 @@ void main() {
 
   test('holiday names resolve to real dates for the block year', () {
     final holidays = drafts.where((d) => d.type == 'Holiday').toList();
-    expect(holidays.map((d) => d.date), containsAllInOrder([
-      DateTime(2027, 1, 1), // New Year's Day
-      DateTime(2027, 1, 18), // MLK Jr Day (3rd Monday of January)
-      DateTime(2027, 2, 10), // Ash Wednesday
-      DateTime(2027, 2, 15), // President's Day (3rd Monday of February)
-    ]));
+    expect(
+      holidays.map((d) => d.date),
+      containsAllInOrder([
+        DateTime(2027, 1, 1), // New Year's Day
+        DateTime(2027, 1, 18), // MLK Jr Day (3rd Monday of January)
+        DateTime(2027, 2, 10), // Ash Wednesday
+        DateTime(2027, 2, 15), // President's Day (3rd Monday of February)
+      ]),
+    );
     expect(holidays.first.title, "New Year's Day");
   });
 
   test('every dated planning column is imported', () {
     final types = drafts.map((d) => d.type).toSet();
-    expect(types, containsAll([
-      'Meeting', 'Campout', 'Event', 'Special Event', 'Holiday',
-      'Council Activity', 'PLC', 'Committee', 'Roundtable', 'Hunting', 'OA',
-    ]));
+    expect(
+      types,
+      containsAll([
+        'Meeting',
+        'Campout',
+        'Event',
+        'Special Event',
+        'Holiday',
+        'Council Activity',
+        'PLC',
+        'Committee',
+        'Roundtable',
+        'Hunting',
+        'OA',
+      ]),
+    );
   });
 
   test('named-month text dates resolve for council/committee/roundtable', () {
-    final roundtables = drafts
-        .where((d) => d.type == 'Roundtable')
-        .toList();
-    expect(roundtables.map((d) => d.date), containsAll([
-      DateTime(2027, 1, 19),
-    ]));
+    final roundtables = drafts.where((d) => d.type == 'Roundtable').toList();
+    expect(
+      roundtables.map((d) => d.date),
+      containsAll([DateTime(2027, 1, 19)]),
+    );
 
     final committees = drafts.where((d) => d.type == 'Committee').toList();
-    expect(committees.map((d) => d.date), containsAll([
-      DateTime(2027, 12, 8),
-    ]));
+    expect(committees.map((d) => d.date), containsAll([DateTime(2027, 12, 8)]));
   });
 
   test('PLC, OA and hunting columns import their single dates', () {
@@ -119,21 +130,21 @@ void main() {
       containsAll([DateTime(2027, 1, 10)]),
     );
     final hunting = drafts.where((d) => d.type == 'Hunting').toList();
-    expect(hunting.map((d) => d.date), containsAll([
-      DateTime(2027, 1, 23),
-      DateTime(2027, 2, 19),
-      DateTime(2027, 2, 20),
-      DateTime(2027, 2, 21),
-    ]));
+    expect(
+      hunting.map((d) => d.date),
+      containsAll([
+        DateTime(2027, 1, 23),
+        DateTime(2027, 2, 19),
+        DateTime(2027, 2, 20),
+        DateTime(2027, 2, 21),
+      ]),
+    );
   });
 
   test('council activity column imports its dedicated date', () {
     expect(
       drafts.where((d) => d.type == 'Council Activity').map((d) => d.date),
-      containsAll([
-        DateTime(2027, 1, 4),
-        DateTime(2027, 1, 7),
-      ]),
+      containsAll([DateTime(2027, 1, 4), DateTime(2027, 1, 7)]),
     );
   });
 
@@ -206,8 +217,11 @@ March\tBackpacking\t\t\t\t\t\t
 
     expect(drafts, isNotEmpty);
     final meetings = drafts.where((d) => d.type == 'Meeting').toList();
-    expect(meetings.length, 3,
-        reason: 'only dates present on the configured date row');
+    expect(
+      meetings.length,
+      3,
+      reason: 'only dates present on the configured date row',
+    );
     expect(meetings.first.title, 'Hike out');
     expect(meetings.first.date, DateTime(2027, 3, 5));
   });

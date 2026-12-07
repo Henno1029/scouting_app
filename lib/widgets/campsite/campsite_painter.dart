@@ -21,6 +21,10 @@ class CampsitePainter extends CustomPainter {
   final double Function() hourOf;
   final double Function() timeOf;
 
+  /// The patrol leading the patrol competition, whose flag flies on a
+  /// patrol staff by the flagpole. Null: no flag.
+  static String? leadingPatrol;
+
   /// The time of year; today's date if not given.
   final CampSeason Function()? seasonOf;
 
@@ -534,6 +538,10 @@ class CampsitePainter extends CustomPainter {
     _occasionBack(canvas, s);
     _at(canvas, s.flagpole, s.k * 0.85, () {
       _flagpole(canvas, s);
+      final patrol = leadingPatrol;
+      if (patrol != null && s.activity != CampActivity.quiet) {
+        _patrolFlag(canvas, s, patrol);
+      }
       if (s.activity == CampActivity.sunrise ||
           s.activity == CampActivity.sunset) {
         _flagTeam(canvas, s);
@@ -1163,6 +1171,83 @@ class CampsitePainter extends CustomPainter {
         ..close(),
       Paint()..color = Color.lerp(fly, Colors.black, 0.55)!,
     );
+  }
+
+  /// The leading patrol's flag on its patrol staff, beside the flagpole:
+  /// a forked pennant in the patrol's own color with its name, and a gold
+  /// star on top for first place.
+  void _patrolFlag(Canvas canvas, _Scene s, String patrol) {
+    const x = -34.0;
+    canvas.drawRect(
+      const Rect.fromLTRB(x - 1.6, -96, x + 1.6, 0),
+      Paint()..color = const Color(0xFF8B5A2B),
+    );
+    // The patrol's color, the same every time for the same name.
+    const colors = [
+      Color(0xFF2E7D32),
+      Color(0xFF1565C0),
+      Color(0xFF6A1B9A),
+      Color(0xFFC62828),
+      Color(0xFFEF6C00),
+      Color(0xFF00838F),
+    ];
+    final color =
+        colors[patrol.codeUnits.fold(0, (a, b) => a + b) % colors.length];
+    double wave(double along) =>
+        math.sin(along / 9 - s.t * 3.4) * 2.2 * (along / 50);
+    const top = -94.0;
+    const height = 26.0;
+    const length = 52.0;
+    final flag = Path()..moveTo(x - 1.6, top);
+    for (var along = 0.0; along <= length; along += 4) {
+      flag.lineTo(x - 1.6 - along, top + wave(along));
+    }
+    // A swallowtail at the end.
+    flag.lineTo(x - 1.6 - length + 10, top + height / 2 + wave(length));
+    for (var along = length; along >= 0; along -= 4) {
+      flag.lineTo(x - 1.6 - along, top + height + wave(along));
+    }
+    flag.close();
+    canvas.drawPath(flag, Paint()..color = color);
+    canvas.drawPath(
+      flag,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    final name = TextPainter(
+      text: TextSpan(
+        text: patrol.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 8,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: length - 14);
+    name.paint(
+      canvas,
+      Offset(
+        x - 4 - (length - 10) / 2 - name.width / 2,
+        top + height / 2 - name.height / 2 + wave(length / 2),
+      ),
+    );
+    // A gold star on top of the staff: first place.
+    final star = Path();
+    for (var i = 0; i < 10; i++) {
+      final r = i.isEven ? 5.0 : 2.2;
+      final a = -math.pi / 2 + i * math.pi / 5;
+      final point = Offset(x + r * math.cos(a), -101 + r * math.sin(a));
+      i == 0
+          ? star.moveTo(point.dx, point.dy)
+          : star.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(star..close(), Paint()..color = const Color(0xFFFFC72C));
   }
 
   void _flagpole(Canvas canvas, _Scene s) {

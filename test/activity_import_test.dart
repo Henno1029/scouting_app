@@ -16,8 +16,10 @@ void main() {
     final missing = CsvImportService.missingRequired(target, mapping);
     final records = CsvImportService.apply(table, mapping);
 
-    print('sniffed headers(${table.headers.length}): '
-        '${table.headers.join(', ')}');
+    print(
+      'sniffed headers(${table.headers.length}): '
+      '${table.headers.join(', ')}',
+    );
     print('mapping: $mapping');
     print('missing: $missing');
     print('rows: ${table.rows.length}, records: ${records.length}');

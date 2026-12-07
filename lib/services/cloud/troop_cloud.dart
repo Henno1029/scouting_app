@@ -9,6 +9,23 @@ class CloudUser {
   const CloudUser({required this.uid, this.email = '', this.name = ''});
 }
 
+/// Who a troop member is: a parent, a Scout or an adult leader. Viewers
+/// pick this after joining; Admins can change it.
+enum MemberRelation {
+  parent('Parent'),
+  scout('Scout'),
+  leader('Adult leader');
+
+  const MemberRelation(this.label);
+  final String label;
+
+  static MemberRelation? named(Object? name) =>
+      values.where((relation) => relation.name == name).firstOrNull;
+}
+
+/// The most Scouts a parent can be linked to.
+const int maxLinkedScouts = 10;
+
 /// The troop an account belongs to, and its role there.
 class TroopInfo {
   final String id;
@@ -16,13 +33,58 @@ class TroopInfo {
   final String joinCode;
   final PermissionLevel role;
 
+  /// Parent, Scout or adult leader; null until they pick.
+  final MemberRelation? relation;
+
+  /// The Scouts they're linked to: a parent's children, or the Scout
+  /// themselves.
+  final List<String> scouts;
+
+  /// An Admin has confirmed they're an adult leader.
+  final bool approved;
+
   const TroopInfo({
     required this.id,
     required this.name,
     required this.joinCode,
     required this.role,
+    this.relation,
+    this.scouts = const [],
+    this.approved = false,
   });
+
+  /// Viewers say who they are before going in.
+  bool get needsRelation => role == PermissionLevel.viewer && relation == null;
+
+  /// Sees all of the troop's data: Editors, Admins, and Viewers an Admin
+  /// has confirmed as adult leaders. Everyone else (parents, Scouts, and
+  /// leaders not yet confirmed) sees only their own Scouts' copy.
+  bool get seesAll => canSeeAll(role, relation, approved: approved);
+
+  TroopInfo copyWith({
+    PermissionLevel? role,
+    MemberRelation? relation,
+    List<String>? scouts,
+    bool? approved,
+  }) => TroopInfo(
+    id: id,
+    name: name,
+    joinCode: joinCode,
+    role: role ?? this.role,
+    relation: relation ?? this.relation,
+    scouts: scouts ?? this.scouts,
+    approved: approved ?? this.approved,
+  );
 }
+
+/// The same test as firestore.rules' seesAll().
+bool canSeeAll(
+  PermissionLevel role,
+  MemberRelation? relation, {
+  required bool approved,
+}) =>
+    role != PermissionLevel.viewer ||
+    (relation == MemberRelation.leader && approved);
 
 class TroopMember {
   final String uid;
@@ -33,13 +95,41 @@ class TroopMember {
   /// Their job in the troop, such as Scoutmaster or Committee Chair.
   final String position;
 
+  /// Parent, Scout or adult leader; null if they haven't said.
+  final MemberRelation? relation;
+
+  /// The Scouts they're linked to.
+  final List<String> scouts;
+
+  /// An Admin has confirmed they're an adult leader.
+  final bool approved;
+
   const TroopMember({
     required this.uid,
     this.name = '',
     this.email = '',
     required this.role,
     this.position = '',
+    this.relation,
+    this.scouts = const [],
+    this.approved = false,
   });
+
+  bool get seesAll => canSeeAll(role, relation, approved: approved);
+
+  /// "Parent of Alex Rivera and Sam Rivera", "Scout: Sam Chen", or "".
+  String get relationText => switch (relation) {
+    null => '',
+    MemberRelation.leader =>
+      approved || role != PermissionLevel.viewer
+          ? 'Adult leader'
+          : 'Adult leader (waiting for an Admin to confirm)',
+    MemberRelation.scout => scouts.isEmpty ? 'Scout' : 'Scout: ${scouts.first}',
+    MemberRelation.parent =>
+      scouts.isEmpty
+          ? 'Parent'
+          : 'Parent of ${scouts.length == 1 ? scouts.first : '${scouts.take(scouts.length - 1).join(', ')} and ${scouts.last}'}',
+  };
 }
 
 /// Adult positions a troop member might hold. Admins can also type others.
@@ -143,12 +233,43 @@ abstract class TroopCloud {
   Future<TroopInfo> joinTroop(String joinCode);
   Future<void> leaveTroop(String troopId);
 
-  /// This account's role in [troopId] as it changes, or null once removed.
-  Stream<PermissionLevel?> watchRole(String troopId);
+  /// This account's member record in [troopId] as it changes (role, who
+  /// they are), or null once removed.
+  Stream<TroopMember?> watchMe(String troopId);
 
+  /// Only for those who see everything.
   Future<List<TroopMember>> members(String troopId);
+
+  /// Every member as the list changes. Only for those who see everything.
+  Stream<List<TroopMember>> watchMembers(String troopId);
   Future<void> setRole(String troopId, String uid, PermissionLevel role);
   Future<void> setPosition(String troopId, String uid, String position);
+
+  /// Says who [uid] is in the troop. Members can do this once for
+  /// themselves; after that, only Admins. An Admin saying someone is an
+  /// adult leader also confirms it ([byAdmin]).
+  Future<void> setRelation(
+    String troopId,
+    String uid,
+    MemberRelation relation,
+    List<String> scouts, {
+    bool byAdmin = false,
+  });
+
+  /// A family member's own copy of the troop's data (only their Scouts),
+  /// as written by a leader's device; null if there isn't one yet.
+  Future<String?> readFamily(String troopId, String uid);
+
+  /// The same, as it changes.
+  Stream<String?> watchFamily(String troopId, String uid);
+
+  /// Leaders' devices write each family member's copy.
+  Future<void> writeFamily(String troopId, String uid, String text);
+  Future<void> deleteFamily(String troopId, String uid);
+
+  /// The troop's Scouts' names, for new members to pick theirs from.
+  Future<List<String>> readRoster(String troopId);
+  Future<void> writeRoster(String troopId, List<String> names);
   Future<void> removeMember(String troopId, String uid);
 
   Future<Map<String, String>> readAll(String troopId);

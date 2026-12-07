@@ -15,7 +15,10 @@ void main() {
 
   test('a new event gets a starter agenda for its type', () async {
     final meeting = await EventPlanService.load(eventOfType('m', 'Meeting'));
-    expect(meeting.items.map((i) => i.title), contains('Breakout Groups (Patrol Meetings)'));
+    expect(
+      meeting.items.map((i) => i.title),
+      contains('Breakout Groups (Patrol Meetings)'),
+    );
 
     final campout = await EventPlanService.load(eventOfType('c', 'Camping'));
     expect(campout.items.map((i) => i.title), contains('Choose a location'));
@@ -28,14 +31,21 @@ void main() {
     final first = eventOfType('first', 'Meeting');
     final second = eventOfType('second', 'Meeting');
 
-    await EventPlanService.save(const EventPlan(
-      eventId: 'first',
-      items: [
-        PlanItem(title: 'Knots', minutes: 25, who: 'Fox Patrol', notes: 'Rope'),
-      ],
-      requirements: {'Tenderfoot 3a'},
-      notes: 'Bring rope',
-    ));
+    await EventPlanService.save(
+      const EventPlan(
+        eventId: 'first',
+        items: [
+          PlanItem(
+            title: 'Knots',
+            minutes: 25,
+            who: 'Fox Patrol',
+            notes: 'Rope',
+          ),
+        ],
+        requirements: {'Tenderfoot 3a'},
+        notes: 'Bring rope',
+      ),
+    );
 
     final loaded = await EventPlanService.load(first);
     expect(loaded.items.single.title, 'Knots');
@@ -84,22 +94,23 @@ void main() {
     expect(twice, 'Meet at church\nEvent plan (60 min): Hike 60 min');
 
     expect(
-      EventPlanService.mergeDescription(
-          twice, const EventPlan(eventId: 'x')),
+      EventPlanService.mergeDescription(twice, const EventPlan(eventId: 'x')),
       'Meet at church',
     );
   });
 
   test('starter rows nobody filled in stay out of the summary', () {
     expect(
-      EventPlanService.describe(const EventPlan(
-        eventId: 'x',
-        items: [
-          PlanItem(title: 'Choose a location'),
-          PlanItem(title: 'Set the agenda', who: 'PLC', target: '9/1'),
-          PlanItem(title: 'My own row'),
-        ],
-      )),
+      EventPlanService.describe(
+        const EventPlan(
+          eventId: 'x',
+          items: [
+            PlanItem(title: 'Choose a location'),
+            PlanItem(title: 'Set the agenda', who: 'PLC', target: '9/1'),
+            PlanItem(title: 'My own row'),
+          ],
+        ),
+      ),
       'Event plan: Set the agenda (PLC) by 9/1; My own row',
     );
   });
@@ -107,22 +118,26 @@ void main() {
   test('other text mentioning a plan is left alone', () {
     const text = 'Event plan changed last year\nBring food';
     expect(
-      EventPlanService.mergeDescription(
-          text, const EventPlan(eventId: 'x')),
+      EventPlanService.mergeDescription(text, const EventPlan(eventId: 'x')),
       text,
     );
   });
 
   test('saving to the calendar updates every day of the event', () async {
     final fri = Event(
-        id: 'fri',
-        title: 'Camp',
-        type: 'Campout',
-        location: 'Lake',
-        date: DateTime(2099, 10, 2),
-        activities: const ['Bring tents']);
+      id: 'fri',
+      title: 'Camp',
+      type: 'Campout',
+      location: 'Lake',
+      date: DateTime(2099, 10, 2),
+      activities: const ['Bring tents'],
+    );
     final sat = Event(
-        id: 'sat', title: 'Camp', type: 'Campout', date: DateTime(2099, 10, 3));
+      id: 'sat',
+      title: 'Camp',
+      type: 'Campout',
+      date: DateTime(2099, 10, 3),
+    );
     await EventService.add(fri);
     await EventService.add(sat);
 

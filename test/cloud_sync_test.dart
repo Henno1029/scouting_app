@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scouting_app/services/cloud/cloud_session.dart';
@@ -10,7 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// An in-memory troop, standing in for Firebase.
 class FakeCloud implements TroopCloud {
   final Map<String, String> values = {};
-  final StreamController<List<StoredValue>> remote = StreamController.broadcast();
+  final StreamController<List<StoredValue>> remote =
+      StreamController.broadcast();
   final StreamController<PermissionLevel?> role = StreamController.broadcast();
   final List<String> writes = [];
   CloudUser? user;
@@ -35,11 +37,17 @@ class FakeCloud implements TroopCloud {
   Future<CloudUser> signIn(String email, String password) async =>
       user = CloudUser(uid: 'u1', email: email, name: 'Leader');
   @override
-  Future<CloudUser> signInWithGoogle() async =>
-      user = const CloudUser(uid: 'u1', email: 'leader@example.com', name: 'Google Leader');
+  Future<CloudUser> signInWithGoogle() async => user = const CloudUser(
+    uid: 'u1',
+    email: 'leader@example.com',
+    name: 'Google Leader',
+  );
   @override
-  Future<CloudUser> createAccount(String email, String password, String name) async =>
-      user = CloudUser(uid: 'u1', email: email, name: name);
+  Future<CloudUser> createAccount(
+    String email,
+    String password,
+    String name,
+  ) async => user = CloudUser(uid: 'u1', email: email, name: name);
   @override
   Future<void> sendPasswordReset(String email) async {}
   @override
@@ -47,35 +55,121 @@ class FakeCloud implements TroopCloud {
   @override
   Future<TroopInfo?> myTroop() async => troop;
   @override
-  Future<TroopInfo> createTroop(String name) async => troop =
-      TroopInfo(id: 't1', name: name, joinCode: 'CODE123456', role: PermissionLevel.admin);
+  Future<TroopInfo> createTroop(String name) async => troop = TroopInfo(
+    id: 't1',
+    name: name,
+    joinCode: 'CODE123456',
+    role: PermissionLevel.admin,
+  );
   @override
   Future<TroopInfo> joinTroop(String joinCode) async {
-    if (joinCode != 'CODE123456') throw const CloudException('That join code wasn\'t found.');
-    return troop = const TroopInfo(id: 't1', name: 'Troop 1', joinCode: '', role: PermissionLevel.viewer);
+    if (joinCode != 'CODE123456')
+      throw const CloudException('That join code wasn\'t found.');
+    return troop = const TroopInfo(
+      id: 't1',
+      name: 'Troop 1',
+      joinCode: '',
+      role: PermissionLevel.viewer,
+    );
   }
+
   @override
   Future<void> leaveTroop(String troopId) async => troop = null;
   @override
-  Stream<PermissionLevel?> watchRole(String troopId) => role.stream;
+  Stream<TroopMember?> watchMe(String troopId) => role.stream.map(
+    (level) => level == null
+        ? null
+        : TroopMember(
+            uid: user?.uid ?? 'u1',
+            role: level,
+            relation: troop?.relation,
+            scouts: troop?.scouts ?? const [],
+            approved: troop?.approved ?? false,
+          ),
+  );
   @override
-  Future<List<TroopMember>> members(String troopId) async => [];
+  Future<List<TroopMember>> members(String troopId) async => memberList;
+  List<TroopMember> memberList = [];
+  final StreamController<List<TroopMember>> memberChanges =
+      StreamController.broadcast();
   @override
-  Future<void> setRole(String troopId, String uid, PermissionLevel role) async {}
+  Stream<List<TroopMember>> watchMembers(String troopId) async* {
+    yield memberList;
+    yield* memberChanges.stream;
+  }
+
+  /// Each family member's copy, and its changes.
+  final Map<String, String> family = {};
+  final StreamController<(String, String?)> familyChanges =
+      StreamController.broadcast();
+  @override
+  Future<String?> readFamily(String troopId, String uid) async => family[uid];
+  @override
+  Stream<String?> watchFamily(String troopId, String uid) async* {
+    yield family[uid];
+    yield* familyChanges.stream
+        .where((change) => change.$1 == uid)
+        .map((change) => change.$2);
+  }
+
+  @override
+  Future<void> writeFamily(String troopId, String uid, String text) async {
+    family[uid] = text;
+    familyChanges.add((uid, text));
+  }
+
+  @override
+  Future<void> deleteFamily(String troopId, String uid) async {
+    family.remove(uid);
+    familyChanges.add((uid, null));
+  }
+
+  List<String> roster = [];
+  @override
+  Future<List<String>> readRoster(String troopId) async => roster;
+  @override
+  Future<void> writeRoster(String troopId, List<String> names) async =>
+      roster = names;
+  @override
+  Future<void> setRole(
+    String troopId,
+    String uid,
+    PermissionLevel role,
+  ) async {}
   @override
   Future<void> setPosition(String troopId, String uid, String position) async =>
       positions[uid] = position;
   final Map<String, String> positions = {};
+  @override
+  Future<void> setRelation(
+    String troopId,
+    String uid,
+    MemberRelation relation,
+    List<String> scouts, {
+    bool byAdmin = false,
+  }) async {
+    relations[uid] = (relation, scouts);
+    if (troop != null)
+      troop = troop!.copyWith(
+        relation: relation,
+        scouts: scouts,
+        approved: byAdmin ? relation == MemberRelation.leader : null,
+      );
+  }
+
+  final Map<String, (MemberRelation, List<String>)> relations = {};
   @override
   Future<void> removeMember(String troopId, String uid) async {}
   @override
   Future<Map<String, String>> readAll(String troopId) async => Map.of(values);
   @override
   Future<void> write(String troopId, String key, String text) async {
-    if (failWrites) throw const CloudException('Your account isn\'t allowed to do that.');
+    if (failWrites)
+      throw const CloudException('Your account isn\'t allowed to do that.');
     values[key] = text;
     writes.add(key);
   }
+
   @override
   Future<void> delete(String troopId, String key) async => values.remove(key);
   @override
@@ -180,7 +274,13 @@ void main() {
   });
 
   test('every type of value survives the trip', () {
-    for (final value in <Object>['text with s: in it', true, 7, 2.5, ['a', 'b,c']]) {
+    for (final value in <Object>[
+      'text with s: in it',
+      true,
+      7,
+      2.5,
+      ['a', 'b,c'],
+    ]) {
       final text = SyncService.encode(value)!;
       expect(text.length, greaterThan(2));
     }
@@ -190,28 +290,37 @@ void main() {
     expect(SyncService.shared('sync_hashes'), isFalse);
   });
 
-  test('starting a troop sends everything except device-only settings',
-      () async {
-    await sync.start('t1');
-    expect(cloud.values.keys.toSet(),
-        {'scouts', 'flag', 'count', 'ratio', 'branding_patrol_names'});
-  });
+  test(
+    'starting a troop sends everything except device-only settings',
+    () async {
+      await sync.start('t1');
+      expect(cloud.values.keys.toSet(), {
+        'scouts',
+        'flag',
+        'count',
+        'ratio',
+        'branding_patrol_names',
+      });
+    },
+  );
 
-  test('changes and deletions on this device are sent; nothing else is',
-      () async {
-    await sync.start('t1');
-    cloud.writes.clear();
-    await sync.syncNow();
-    expect(cloud.writes, isEmpty, reason: 'nothing changed');
+  test(
+    'changes and deletions on this device are sent; nothing else is',
+    () async {
+      await sync.start('t1');
+      cloud.writes.clear();
+      await sync.syncNow();
+      expect(cloud.writes, isEmpty, reason: 'nothing changed');
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('scouts', '[{"name":"Alex"},{"name":"Sam"}]');
-    await prefs.remove('flag');
-    await sync.syncNow();
-    expect(cloud.writes, ['scouts']);
-    expect(cloud.values['scouts'], 's:[{"name":"Alex"},{"name":"Sam"}]');
-    expect(cloud.values.containsKey('flag'), isFalse);
-  });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('scouts', '[{"name":"Alex"},{"name":"Sam"}]');
+      await prefs.remove('flag');
+      await sync.syncNow();
+      expect(cloud.writes, ['scouts']);
+      expect(cloud.values['scouts'], 's:[{"name":"Alex"},{"name":"Sam"}]');
+      expect(cloud.values.containsKey('flag'), isFalse);
+    },
+  );
 
   test('another leader\'s change arrives, in every type', () async {
     await sync.start('t1');
@@ -256,23 +365,29 @@ void main() {
     await prefs.setString('scouts', 'viewer edit');
     cloud.failWrites = true;
     await sync.syncNow();
-    expect(sync.status.value.phase, SyncPhase.synced, reason: 'no failed uploads');
+    expect(
+      sync.status.value.phase,
+      SyncPhase.synced,
+      reason: 'no failed uploads',
+    );
     cloud.otherLeaderSaves('scouts', 's:new troop copy');
     await settle();
     expect(prefs.getString('scouts'), 'new troop copy');
   });
 
-  test('joining replaces this device\'s data but keeps its own settings',
-      () async {
-    cloud.values['events'] = 's:troop events';
-    await sync.download('t1');
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('events'), 'troop events');
-    expect(prefs.containsKey('scouts'), isFalse);
-    expect(prefs.getString('current_user'), 'local');
-    expect(await SyncService.lastSynced('t1'), isTrue);
-    expect(await SyncService.lastSynced('t2'), isFalse);
-  });
+  test(
+    'joining replaces this device\'s data but keeps its own settings',
+    () async {
+      cloud.values['events'] = 's:troop events';
+      await sync.download('t1');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('events'), 'troop events');
+      expect(prefs.containsKey('scouts'), isFalse);
+      expect(prefs.getString('current_user'), 'local');
+      expect(await SyncService.lastSynced('t1'), isTrue);
+      expect(await SyncService.lastSynced('t2'), isFalse);
+    },
+  );
 
   test('signing out on a shared computer removes the troop\'s data', () async {
     await sync.start('t1');
@@ -324,31 +439,114 @@ void main() {
       expect(sync.status.value.phase, SyncPhase.off);
     });
 
-    test('joining downloads the troop and starts as a Viewer', () async {
+    test('joining takes only their own copy and starts as a Viewer', () async {
       cloud.values['events'] = 's:troop events';
+      cloud.values['scouts'] = 's:[{"name":"Sam"},{"name":"Alex"}]';
+      cloud.family['u1'] = jsonEncode({'events': 's:troop events'});
       await session.attach(cloud, sync: sync);
       await session.createAccount('parent@example.com', 'secret1', 'Parent');
-      await expectLater(session.joinTroop('WRONG'), throwsA(isA<CloudException>()));
+      await expectLater(
+        session.joinTroop('WRONG'),
+        throwsA(isA<CloudException>()),
+      );
       await session.joinTroop('CODE123456');
+      await settle();
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('events'), 'troop events');
+      // Not the troop's Scouts, and not what this device had before.
+      expect(prefs.getString('scouts'), isNull);
+      expect(prefs.getStringList('branding_patrol_names'), isNull);
+      expect(prefs.getString('users'), isNotNull);
+      expect(sync.familyMode, isTrue);
       expect(PermissionService.state.value.canEdit, isFalse);
     });
 
-    test('Google sign-in finds the troop of the account and downloads it',
-        () async {
-      cloud.troop = const TroopInfo(
-          id: 't1', name: 'Troop 1', joinCode: '', role: PermissionLevel.editor);
-      cloud.values['events'] = 's:troop events';
+    test('made an Editor: the whole troop comes down', () async {
+      cloud.values['scouts'] = 's:[{"name":"Sam"},{"name":"Alex"}]';
+      cloud.family['u1'] = jsonEncode({'scouts': 's:[{"name":"Sam"}]'});
       await session.attach(cloud, sync: sync);
-      await session.signInWithGoogle();
-      expect(session.state.value.user!.name, 'Google Leader');
-      expect(session.state.value.troop!.id, 't1');
-      expect(session.state.value.checking, isFalse);
+      await session.createAccount('parent@example.com', 'secret1', 'Parent');
+      await session.joinTroop('CODE123456');
+      await session.setMyRelation(MemberRelation.parent, ['Sam']);
+      await settle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('events'), 'troop events');
-      expect(PermissionService.state.value.canEdit, isTrue);
+      expect(prefs.getString('scouts'), '[{"name":"Sam"}]');
+      cloud.troop = cloud.troop!.copyWith(role: PermissionLevel.editor);
+      cloud.role.add(PermissionLevel.editor);
+      await settle();
+      expect(sync.familyMode, isFalse);
+      expect(prefs.getString('scouts'), '[{"name":"Sam"},{"name":"Alex"}]');
+      // And back to only their own when made a Viewer again.
+      cloud.troop = cloud.troop!.copyWith(role: PermissionLevel.viewer);
+      cloud.role.add(PermissionLevel.viewer);
+      await settle();
+      expect(sync.familyMode, isTrue);
+      expect(prefs.getString('scouts'), '[{"name":"Sam"}]');
     });
+
+    test('new Viewers say who they are, and it is remembered', () async {
+      await session.attach(cloud, sync: sync);
+      await session.createAccount('parent@example.com', 'secret1', 'Parent');
+      await session.joinTroop('CODE123456');
+      expect(session.state.value.troop!.needsRelation, isTrue);
+      await session.setMyRelation(MemberRelation.parent, ['Sam Chen']);
+      expect(cloud.relations['u1']!.$1, MemberRelation.parent);
+      expect(cloud.relations['u1']!.$2, ['Sam Chen']);
+      final troop = session.state.value.troop!;
+      expect(troop.needsRelation, isFalse);
+      expect(troop.scouts, ['Sam Chen']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys().any(
+          (key) => (prefs.get(key)?.toString() ?? '').contains(
+            '"relation":"parent"',
+          ),
+        ),
+        isTrue,
+        reason: 'kept for next time',
+      );
+
+      // An Admin changes it; the app picks it up.
+      cloud.troop = cloud.troop!.copyWith(
+        relation: MemberRelation.scout,
+        scouts: ['Sam Chen'],
+      );
+      await session.refreshMembership();
+      expect(session.state.value.troop!.relation, MemberRelation.scout);
+    });
+
+    test('a role change keeps who they are', () async {
+      await session.attach(cloud, sync: sync);
+      await session.createAccount('parent@example.com', 'secret1', 'Parent');
+      await session.joinTroop('CODE123456');
+      await session.setMyRelation(MemberRelation.leader, const []);
+      cloud.role.add(PermissionLevel.editor);
+      await settle();
+      final troop = session.state.value.troop!;
+      expect(troop.role, PermissionLevel.editor);
+      expect(troop.relation, MemberRelation.leader);
+    });
+
+    test(
+      'Google sign-in finds the troop of the account and downloads it',
+      () async {
+        cloud.troop = const TroopInfo(
+          id: 't1',
+          name: 'Troop 1',
+          joinCode: '',
+          role: PermissionLevel.editor,
+        );
+        cloud.values['events'] = 's:troop events';
+        await session.attach(cloud, sync: sync);
+        await session.signInWithGoogle();
+        expect(session.state.value.user!.name, 'Google Leader');
+        expect(session.state.value.troop!.id, 't1');
+        expect(session.state.value.checking, isFalse);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('events'), 'troop events');
+        expect(PermissionService.state.value.canEdit, isTrue);
+      },
+    );
 
     test('a failed connection can be retried or skipped', () async {
       var tries = 0;
@@ -368,7 +566,11 @@ void main() {
     /// disconnects as if the page were closed.
     Future<void> wasInTroopBefore() async {
       cloud.troop = const TroopInfo(
-          id: 't1', name: 'Troop 1', joinCode: 'J', role: PermissionLevel.editor);
+        id: 't1',
+        name: 'Troop 1',
+        joinCode: 'J',
+        role: PermissionLevel.editor,
+      );
       await session.attach(cloud, sync: sync);
       await session.signIn('leader@example.com', 'secret1');
       expect(session.state.value.troop, isNotNull);
@@ -394,8 +596,11 @@ void main() {
       now = session.state.value;
       expect(now.available, isTrue);
       expect(now.troop?.id, 't1', reason: 'still signed in, so it stays');
-      expect(session.sync!.status.value.phase, isNot(SyncPhase.off),
-          reason: 'syncing starts once Firebase confirms the sign-in');
+      expect(
+        session.sync!.status.value.phase,
+        isNot(SyncPhase.off),
+        reason: 'syncing starts once Firebase confirms the sign-in',
+      );
       await session.sync!.stop();
     });
 

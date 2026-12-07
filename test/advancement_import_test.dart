@@ -48,7 +48,10 @@ void main() {
     final mapping = CsvImportService.autoMap(target, table.headers);
     final records = CsvImportService.apply(table, mapping);
     final result = await CsvImportService.save(
-        target, 'advancement_test.csv', records);
+      target,
+      'advancement_test.csv',
+      records,
+    );
 
     final prefs = await SharedPreferences.getInstance();
     final scouts = (jsonDecode(prefs.getString('scouts') ?? '[]') as List)
@@ -60,7 +63,9 @@ void main() {
     print('result: $result');
     print('scouts created: such result.scoutsAdded = ${result.scoutsAdded}');
     print('scout count: ${scouts.length}');
-    print('Henry present: ${names.any((n) => (n ?? '').toLowerCase().contains('henry'))}');
+    print(
+      'Henry present: ${names.any((n) => (n ?? '').toLowerCase().contains('henry'))}',
+    );
 
     expect(result.scoutsAdded, greaterThan(0));
     expect(scouts.length, result.scoutsAdded, reason: 'empty seed roster');

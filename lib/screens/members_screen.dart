@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../services/cloud/cloud_session.dart';
 import '../services/cloud/troop_cloud.dart';
 import '../services/permission_service.dart';
+import '../services/scout_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/logo_title.dart';
+import '../widgets/relation_picker.dart';
 
 /// Everyone in the troop with their access level and troop position. Admins
 /// can change both and remove members; everyone else can look.
@@ -109,6 +111,61 @@ class _MembersScreenState extends State<MembersScreen> {
     await _change(
       () => _session.cloud!.setPosition(_troop!.id, member.uid, position),
     );
+  }
+
+  Future<void> _editRelation(TroopMember member) async {
+    final scouts = [
+      for (final scout in await ScoutService.load())
+        if ((scout['name'] ?? '').trim().isNotEmpty) scout['name']!.trim(),
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (!mounted) return;
+    RelationChoice choice = (relation: member.relation, scouts: member.scouts);
+    final saved = await showDialog<RelationChoice>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text('Who is ${_label(member)}?'),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: RelationPicker(
+                scouts: {...scouts, ...member.scouts}.toList(),
+                relation: member.relation,
+                chosen: member.scouts,
+                onChanged: (picked) => setDialog(() => choice = picked),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: RelationPicker.complete(choice)
+                  ? () => Navigator.pop(context, choice)
+                  : null,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == null || saved.relation == null) return;
+    await _change(
+      () => _session.cloud!.setRelation(
+        _troop!.id,
+        member.uid,
+        saved.relation!,
+        saved.scouts,
+        // An Admin saying someone is an adult leader confirms it.
+        byAdmin: true,
+      ),
+    );
+    // An Admin changing their own shows straight away.
+    if (member.uid == _session.state.value.user?.uid) {
+      await _session.refreshMembership();
+    }
   }
 
   String _label(TroopMember member) =>
@@ -306,6 +363,10 @@ class _MembersScreenState extends State<MembersScreen> {
                       ),
                       subtitle: Text(
                         [
+                          if (member.relationText.isNotEmpty)
+                            member.relationText
+                          else if (member.role == PermissionLevel.viewer)
+                            "Hasn't said who they are yet",
                           if (member.position.isNotEmpty) member.position,
                           if (member.name.isNotEmpty) member.email,
                         ].join(' • '),
@@ -338,6 +399,31 @@ class _MembersScreenState extends State<MembersScreen> {
                                             ),
                                           );
                                         },
+                                ),
+                                // A Viewer who says they're a leader sees
+                                // everything only once an Admin confirms.
+                                if (member.relation == MemberRelation.leader &&
+                                    !member.seesAll)
+                                  IconButton(
+                                    icon: const Icon(Icons.verified_outlined),
+                                    color: AppTheme.scoutingOlive,
+                                    tooltip:
+                                        'Confirm ${_label(member)} is an '
+                                        'adult leader',
+                                    onPressed: () => _change(
+                                      () => _session.cloud!.setRelation(
+                                        troop.id,
+                                        member.uid,
+                                        MemberRelation.leader,
+                                        const [],
+                                        byAdmin: true,
+                                      ),
+                                    ),
+                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.family_restroom),
+                                  tooltip: 'Parent, Scout or leader',
+                                  onPressed: () => _editRelation(member),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.work_outline),

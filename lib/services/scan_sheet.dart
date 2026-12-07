@@ -236,10 +236,14 @@ class ScanSheet {
     required String kind,
     required String label,
     String host = OllamaTypeClassifier.defaultHost,
+    int firstSeed = 0,
   }) async {
     var result = (answer: null as String?, trouble: AiTrouble.failed);
     for (var attempt = 0; attempt < tries; attempt++) {
-      final options = {...?(body['options'] as Map?), 'seed': attempt};
+      final options = {
+        ...?(body['options'] as Map?),
+        'seed': firstSeed + attempt,
+      };
       result = await _readOnce(
         {...body, 'options': options},
         kind: kind,

@@ -12,17 +12,19 @@ void main() {
 
   Future<void> pumpDialog(WidgetTester tester, Event event) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: EventEditDialog(event: event))),
+      MaterialApp(
+        home: Scaffold(body: EventEditDialog(event: event)),
+      ),
     );
     await tester.pumpAndSettle();
   }
 
   Event eventOfType(String type) => Event(
-        id: 'manual-1',
-        title: 'Test event',
-        date: DateTime(2027, 6, 15),
-        type: type,
-      );
+    id: 'manual-1',
+    title: 'Test event',
+    date: DateTime(2027, 6, 15),
+    type: type,
+  );
 
   for (final type in [
     'Campout',
@@ -38,8 +40,9 @@ void main() {
     'Service',
     'Something Unexpected',
   ]) {
-    testWidgets('opens for an event of type "$type"',
-        (WidgetTester tester) async {
+    testWidgets('opens for an event of type "$type"', (
+      WidgetTester tester,
+    ) async {
       await pumpDialog(tester, eventOfType(type));
 
       expect(tester.takeException(), isNull);

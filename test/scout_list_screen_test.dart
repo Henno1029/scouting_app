@@ -7,8 +7,9 @@ import 'package:scouting_app/services/scout_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('scout list still renders after a patrol is cleared',
-      (WidgetTester tester) async {
+  testWidgets('scout list still renders after a patrol is cleared', (
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'scouts': jsonEncode([
         {'name': 'Test Scout', 'rank': 'Life', 'patrol': 'Fox'},
