@@ -263,7 +263,7 @@ class CampsiteClock {
 
   /// Shows the debug button that changes the campsite's time. Set to false
   /// to hide it once the background is finished.
-  static const bool debugTools = true;
+  static const bool debugTools = false;
 
   /// A time chosen with the debug tools, in hours (0 to 24). Null means the
   /// real time.

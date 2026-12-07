@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
@@ -10,6 +9,7 @@ import 'scout_service.dart';
 
 import 'pdf_fonts.dart';
 import 'pdf_style.dart';
+import 'scan_sheet.dart';
 
 /// A paper sign-in sheet for a meeting or event: every scout by patrol with
 /// a box to tick, and blank lines for visitors.
@@ -86,8 +86,7 @@ class SignInSheetPdfService {
     final doc = pw.Document(theme: await PdfFonts.theme());
     doc.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.letter,
-        margin: const pw.EdgeInsets.fromLTRB(40, 36, 40, 30),
+        pageTheme: ScanSheet.pageTheme(),
         header: (context) => context.pageNumber == 1
             ? PdfStyle.header(
                 troopName: troopName,
@@ -106,14 +105,16 @@ class SignInSheetPdfService {
             PdfStyle.footer(context, 'Sign-in sheet - $eventTitle'),
         build: (context) => PdfStyle.keepSections(
           context,
-          width: 532,
-          height: 590,
+          width: 496,
+          height: 560,
           [
             pw.Text(
               'Tick the box next to each scout who is here. Visitors and new '
               'scouts write their name at the end.',
               style: pw.TextStyle(fontSize: 10, color: PdfStyle.grey),
             ),
+            pw.SizedBox(height: 2),
+            ScanSheet.warning(),
             pw.SizedBox(height: 4),
             for (final patrol in names) ...[
               PdfStyle.section('$patrol  (${patrols[patrol]!.length})'),
@@ -190,7 +191,8 @@ class SignInSheetPdfService {
             ),
             pw.SizedBox(height: 6),
             pw.Text(
-              'Afterwards, enter who came on Take Attendance in Troop Manager.',
+              'Afterwards, scan this sheet with the scanner button on Take '
+              'Attendance in Troop Manager, or tick who came there by hand.',
               style: pw.TextStyle(fontSize: 8.5, color: PdfStyle.grey),
             ),
           ],

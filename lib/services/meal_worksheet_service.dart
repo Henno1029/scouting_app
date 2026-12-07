@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:http/http.dart' as http;
-import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -12,9 +9,9 @@ import '../models/event_group.dart';
 import '../utils/patrol_name.dart';
 import 'cloud/ai_relay.dart';
 import 'meal_plan_service.dart';
-import 'ollama_classifier.dart';
 import 'pdf_fonts.dart';
 import 'pdf_style.dart';
+import 'scan_sheet.dart';
 
 /// What was read from one or more photos of a filled-in worksheet.
 class WorksheetScan {
@@ -34,16 +31,6 @@ class WorksheetScan {
 /// troop's computer), so a leader only has to check it.
 class MealWorksheetService {
   MealWorksheetService._();
-
-  /// The local Ollama model that can read pictures.
-  static const String model = 'qwen3-vl:8b';
-
-  /// Photos are shrunk to this many pixels on their long side: enough to
-  /// read handwriting, and small enough to send to the troop computer.
-  static const int photoSize = 1600;
-
-  /// How long reading one page may take.
-  static const Duration readTime = Duration(minutes: 5);
 
   static const int _ingredientRows = 5;
   static const int _snackRows = 3;
@@ -193,14 +180,7 @@ class MealWorksheetService {
           context.pageNumber - (firstPage ??= context.pageNumber) + 1;
       doc.addPage(
         pw.MultiPage(
-          pageTheme: pw.PageTheme(
-            pageFormat: PdfPageFormat.letter,
-            margin: const pw.EdgeInsets.fromLTRB(44, 40, 44, 34),
-            buildForeground: (_) => pw.FullPage(
-              ignoreMargins: true,
-              child: pw.CustomPaint(painter: _alignmentMarks),
-            ),
-          ),
+          pageTheme: ScanSheet.pageTheme(),
           header: (context) => pageOf(context) == 1
               ? PdfStyle.header(
                   troopName: troopName,
@@ -259,16 +239,7 @@ class MealWorksheetService {
                     style: const pw.TextStyle(fontSize: 9.5),
                   ),
                   pw.SizedBox(height: 3),
-                  pw.Text(
-                    'Only write inside the boxes. Do NOT draw, write, or '
-                    'color on the marks around the edges of the page: the '
-                    'scanner needs them clean.',
-                    style: pw.TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfStyle.red,
-                    ),
-                  ),
+                  ScanSheet.warning(),
                 ],
               ),
             ),
@@ -280,164 +251,7 @@ class MealWorksheetService {
     return doc.save();
   }
 
-  /// Scanner-style marks around the page: a square target in each corner
-  /// (the bottom right one smaller, so which way is up is clear), a dashed
-  /// timing strip along the top and bottom, compass targets halfway along
-  /// each edge (the top one points north), and a ruler down each side. The
-  /// app doesn't need them, but they help line up a photo.
-  static void _alignmentMarks(PdfGraphics canvas, PdfPoint size) {
-    const inset = 14.0;
-    const big = 22.0;
-    final ink = PdfColor.fromInt(0xFF1A1A1A);
-    final blue = PdfStyle.blue;
-    final red = PdfStyle.red;
-    final w = size.x;
-    final h = size.y;
-
-    void box(double x, double y, double width, double height, PdfColor c) {
-      canvas
-        ..setFillColor(c)
-        ..drawRect(x, y, width, height)
-        ..fillPath();
-    }
-
-    void line(double x1, double y1, double x2, double y2, double width) {
-      canvas
-        ..setLineWidth(width)
-        ..moveTo(x1, y1)
-        ..lineTo(x2, y2)
-        ..strokePath();
-    }
-
-    // Corners: a ring, a gap and a solid center, like a QR code's corners,
-    // with a thin bracket around the outside.
-    void finder(double x, double y, double side, {double bx = 1, by = 1}) {
-      final ring = side / 7;
-      box(x, y, side, side, ink);
-      box(
-        x + ring,
-        y + ring,
-        side - 2 * ring,
-        side - 2 * ring,
-        PdfColors.white,
-      );
-      box(x + 2 * ring, y + 2 * ring, side - 4 * ring, side - 4 * ring, blue);
-      // The bracket opens toward the page's middle.
-      final cx = bx > 0 ? x - 4 : x + side + 4;
-      final cy = by > 0 ? y - 4 : y + side + 4;
-      canvas.setStrokeColor(ink);
-      line(cx, cy, cx + bx * (side + 12), cy, 0.8);
-      line(cx, cy, cx, cy + by * (side + 12), 0.8);
-    }
-
-    finder(inset, h - inset - big, big, by: -1);
-    finder(w - inset - big, h - inset - big, big, bx: -1, by: -1);
-    finder(inset, inset, big);
-    finder(w - inset - big * 0.6, inset, big * 0.6, bx: -1);
-
-    // A compass target: a ring, a cross through it and a red center; the
-    // top one has a north arrow.
-    void target(double x, double y, {bool north = false}) {
-      const r = 6.5;
-      canvas
-        ..setStrokeColor(ink)
-        ..setLineWidth(1)
-        ..drawEllipse(x, y, r, r)
-        ..strokePath()
-        ..setLineWidth(0.5)
-        ..drawEllipse(x, y, r * 0.55, r * 0.55)
-        ..strokePath();
-      line(x - r * 1.7, y, x + r * 1.7, y, 0.6);
-      line(x, y - r * 1.7, x, y + r * 1.7, 0.6);
-      canvas
-        ..setFillColor(red)
-        ..drawEllipse(x, y, 1.6, 1.6)
-        ..fillPath();
-      if (north) {
-        canvas
-          ..setFillColor(red)
-          ..moveTo(x - 3, y + r + 1)
-          ..lineTo(x + 3, y + r + 1)
-          ..lineTo(x, y + r + 8)
-          ..closePath()
-          ..fillPath();
-      }
-    }
-
-    final top = h - inset - 7;
-    final bottom = inset + 7;
-    target(w / 2, top - 3, north: true);
-    target(w / 2, bottom);
-    target(inset + 7, h / 2);
-    target(w - inset - 7, h / 2);
-
-    // Timing strips: dashes between the corners, broken by the targets.
-    void strip(double y) {
-      const dash = 5.0;
-      var light = false;
-      for (
-        var x = inset + big + 12;
-        x + dash <= w - inset - big - 12;
-        x += dash
-      ) {
-        final nearTarget = (x + dash / 2 - w / 2).abs() < 18;
-        if (!nearTarget) {
-          box(x, y, dash, 3, light ? PdfStyle.line : ink);
-        }
-        light = !light;
-      }
-    }
-
-    strip(h - inset - 3);
-    strip(inset);
-
-    // A ruler down each side: a tick every quarter inch, longer each inch.
-    canvas.setStrokeColor(ink);
-    for (var y = inset + big + 18; y <= h - inset - big - 18; y += 18) {
-      if ((y - h / 2).abs() < 18) continue;
-      final inch = ((y - inset) / 18).round() % 4 == 0;
-      final length = inch ? 7.0 : 3.5;
-      line(inset, y, inset + length, y, inch ? 0.9 : 0.5);
-      line(w - inset, y, w - inset - length, y, inch ? 0.9 : 0.5);
-    }
-  }
-
   // ----------------------------------------------------- reading a photo
-
-  /// [photo] shrunk and saved as a JPEG, ready to send.
-  static Future<Uint8List> preparePhoto(Uint8List photo) async {
-    Future<Uint8List> encode(int longSide, int quality) async {
-      final codec = await ui.instantiateImageCodecWithSize(
-        await ui.ImmutableBuffer.fromUint8List(photo),
-        getTargetSize: (width, height) {
-          final scale = longSide / (width > height ? width : height);
-          if (scale >= 1) return ui.TargetImageSize(width: width);
-          return ui.TargetImageSize(width: (width * scale).round());
-        },
-      );
-      final frame = await codec.getNextFrame();
-      final image = frame.image;
-      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final width = image.width;
-      final height = image.height;
-      image.dispose();
-      codec.dispose();
-      return img.encodeJpg(
-        img.Image.fromBytes(
-          width: width,
-          height: height,
-          bytes: rgba!.buffer,
-          numChannels: 4,
-        ),
-        quality: quality,
-      );
-    }
-
-    var jpeg = await encode(photoSize, 80);
-    // The troop computer takes requests up to about 900 KB of text.
-    if (jpeg.length > 560000) jpeg = await encode(1200, 70);
-    return jpeg;
-  }
 
   /// The request for Ollama to read one page.
   static Map<String, dynamic> requestBody({
@@ -476,7 +290,7 @@ class MealWorksheetService {
       ],
     };
     return {
-      'model': model,
+      'model': ScanSheet.model,
       'stream': false,
       'think': false,
       'keep_alive': '10m',
@@ -489,7 +303,7 @@ class MealWorksheetService {
         },
         'required': ['patrol', 'meals'],
       },
-      'options': {'temperature': 0, 'num_ctx': 8192},
+      'options': ScanSheet.options(),
       'prompt':
           'This is a photo of a paper meal planning worksheet that Scouts '
           'filled in by hand. The printed footer says which patrol it is '
@@ -501,7 +315,8 @@ class MealWorksheetService {
           'Copy exactly what is handwritten in each box and table row. Use '
           '"" for a box left blank, leave out empty rows, and do not make '
           'anything up. Give each cost as just the number, like 3.50. List '
-          'only the meals that are on this page, by their printed heading.',
+          'only the meals that are on this page, by their printed heading.'
+          '${ScanSheet.noThinking}',
     };
   }
 
@@ -621,57 +436,23 @@ class MealWorksheetService {
   static String _key(String text) =>
       text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-  /// For tests: answers instead of Ollama.
-  static http.Client? clientForTests;
-
   /// Reads one page with the local Ollama, or the troop computer's when
   /// this device doesn't have it.
   static Future<({WorksheetScan? scan, AiTrouble trouble})> readPage(
     Uint8List jpeg, {
     required List<String> meals,
     required List<String> patrols,
-    String host = OllamaTypeClassifier.defaultHost,
   }) async {
-    final body = requestBody(
-      photoBase64: base64Encode(jpeg),
-      meals: meals,
-      patrols: patrols,
+    final (:answer, :trouble) = await ScanSheet.read(
+      requestBody(
+        photoBase64: base64Encode(jpeg),
+        meals: meals,
+        patrols: patrols,
+      ),
+      kind: 'scan',
+      label: 'Read a meal worksheet',
     );
-    final client = clientForTests ?? http.Client();
-    String? answer;
-    var reached = false;
-    try {
-      final response = await client
-          .post(
-            Uri.parse('$host/api/generate'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode(body),
-          )
-          .timeout(readTime);
-      reached = true;
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['response'] is String) {
-          answer = decoded['response'] as String;
-        }
-      }
-    } catch (_) {
-      // Not on this device; try the troop computer below.
-    } finally {
-      if (clientForTests == null) client.close();
-    }
-    if (!reached) {
-      final relayed = await AiRelay.run(
-        kind: 'scan',
-        label: 'Read a meal worksheet',
-        body: body,
-        wait: readTime,
-      );
-      if (relayed.trouble != AiTrouble.none) {
-        return (scan: null, trouble: relayed.trouble);
-      }
-      answer = relayed.text;
-    }
+    if (trouble != AiTrouble.none) return (scan: null, trouble: trouble);
     final scan = parse(answer, meals: meals, patrols: patrols);
     return (
       scan: scan,

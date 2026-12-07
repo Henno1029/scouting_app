@@ -112,9 +112,8 @@ class GearService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
-      return [for (final entry in decoded) ?GearItem.fromJson(entry)]..sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
+      return [for (final entry in decoded) ?GearItem.fromJson(entry)]
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     } on FormatException {
       return [];
     }

@@ -159,12 +159,18 @@ class RankProgressService {
       monthsInRank: tenure == null || rankDate == null
           ? null
           : PositionService.monthsServed(
-              [PositionTerm(title: '', start: rankDate)], rankDate, today),
+              [PositionTerm(title: '', start: rankDate)],
+              rankDate,
+              today,
+            ),
       monthsInRankNeeded: tenure ?? 0,
       positionMonths: tenure == null
           ? null
           : PositionService.monthsServed(
-              positions, rankDate ?? DateTime(1900), today),
+              positions,
+              rankDate ?? DateTime(1900),
+              today,
+            ),
       positionMonthsNeeded: tenure ?? 0,
       serviceHours: serviceNeeded == 0 ? null : service?.amount ?? 0,
       serviceHoursNeeded: serviceNeeded,

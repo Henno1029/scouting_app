@@ -1,11 +1,16 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/event_group.dart';
 import '../services/attendance_service.dart';
+import '../services/cloud/ai_relay.dart';
 import '../services/event_service.dart';
 import '../services/ollama_classifier.dart';
 import '../services/permission_service.dart';
+import '../services/scan_sheet.dart';
 import '../services/scout_service.dart';
+import '../services/sign_in_scan_service.dart';
 import '../services/sign_in_sheet_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/load_error.dart';
@@ -14,10 +19,24 @@ import '../widgets/logo_title.dart';
 /// Taking attendance at a meeting from a phone: pick the meeting (today's,
 /// if there is one), then tap each scout who is there.
 class TakeAttendanceScreen extends StatefulWidget {
-  const TakeAttendanceScreen({super.key, this.now});
+  const TakeAttendanceScreen({
+    super.key,
+    this.now,
+    this.pickPhotos,
+    this.readPhoto,
+  });
 
   /// Today, for tests.
   final DateTime? now;
+
+  /// For tests: photos instead of the file picker.
+  final Future<List<Uint8List>> Function()? pickPhotos;
+
+  /// For tests: reading a photo instead of the AI.
+  final Future<({SignInScan? scan, AiTrouble trouble})> Function(
+    Uint8List photo,
+  )?
+  readPhoto;
 
   @override
   State<TakeAttendanceScreen> createState() => _TakeAttendanceScreenState();
@@ -35,6 +54,15 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   /// Whether the ticks differ from what's saved.
   bool _changed = false;
   bool _saving = false;
+
+  /// While a paper sign-in sheet is being read: what's happening.
+  String? _scanStatus;
+
+  /// What the last scan found: scouts ticked from it, the visitors written
+  /// in, and anything that went wrong.
+  Set<String> _fromSheet = {};
+  List<Visitor> _visitors = [];
+  String? _scanNote;
 
   DateTime get _today {
     final now = widget.now ?? DateTime.now();
@@ -121,6 +149,9 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
         ..addAll(saved?.scouts ?? const {});
       _hours = saved?.hours ?? '';
       _changed = false;
+      _fromSheet = {};
+      _visitors = [];
+      _scanNote = null;
       _loading = false;
     });
   }
@@ -156,6 +187,89 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
     setState(() {
       here ? _present.add(name) : _present.remove(name);
       _changed = true;
+    });
+  }
+
+  /// Reads photos of the paper sign-in sheet and ticks the scouts whose
+  /// boxes are marked, for the leader to check before saving.
+  Future<void> _scanSheet() async {
+    final List<Uint8List> photos;
+    try {
+      photos = widget.pickPhotos != null
+          ? await widget.pickPhotos!()
+          : [
+              for (final file in await FilePicker.pickFiles(
+                type: FileType.image,
+                dialogTitle: 'Photos of the sign-in sheet',
+              ))
+                await file.readAsBytes(),
+            ];
+    } catch (error) {
+      setState(() => _scanNote = "Couldn't open the photos: $error");
+      return;
+    }
+    if (photos.isEmpty || !mounted) return;
+    final names = [for (final scout in _scouts) scout['name']!];
+    final pages = <SignInScan>[];
+    final notes = <String>[];
+    for (var i = 0; i < photos.length; i++) {
+      final page = photos.length == 1 ? 'the page' : 'page ${i + 1}';
+      setState(
+        () => _scanStatus =
+            'Reading ${photos.length == 1 ? 'the sign-in sheet' : 'page ${i + 1} of ${photos.length}'}. '
+            'This takes about a minute a page.',
+      );
+      Uint8List photo;
+      try {
+        photo = widget.pickPhotos != null
+            ? photos[i]
+            : await ScanSheet.preparePhoto(photos[i]);
+      } catch (_) {
+        notes.add("Couldn't open $page as a picture.");
+        continue;
+      }
+      final result = widget.readPhoto != null
+          ? await widget.readPhoto!(photo)
+          : await SignInScanService.readPage(photo, scouts: names);
+      if (!mounted) return;
+      if (result.trouble == AiTrouble.helperOff ||
+          result.trouble == AiTrouble.noHelper) {
+        setState(() {
+          _scanStatus = null;
+          _scanNote = result.trouble == AiTrouble.helperOff
+              ? 'This device has no AI, and the troop computer is off, so '
+                    "the sheet can't be read right now. Try again when it's "
+                    'on, or tick who came by hand.'
+              : "This device has no AI, and the troop hasn't set up a "
+                    'computer to read for it. Scan from the computer with '
+                    'Ollama, or tick who came by hand.';
+        });
+        return;
+      }
+      if (result.scan != null) {
+        pages.add(result.scan!);
+      } else {
+        notes.add(
+          result.trouble == AiTrouble.tooSlow
+              ? 'Reading $page took too long.'
+              : "Couldn't read $page. A clearer, flatter photo may help.",
+        );
+      }
+    }
+    final scan = SignInScanService.combine(pages);
+    setState(() {
+      _scanStatus = null;
+      final added = scan.here.difference(_present);
+      _present.addAll(scan.here);
+      if (added.isNotEmpty) _changed = true;
+      _fromSheet = scan.here;
+      _visitors = scan.visitors;
+      _scanNote = [
+        if (pages.isNotEmpty && scan.here.isEmpty)
+          'No ticked boxes were found on the sheet.',
+        ...notes,
+      ].join(' ');
+      if (_scanNote!.isEmpty) _scanNote = null;
     });
   }
 
@@ -201,6 +315,12 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
         appBar: AppBar(
           title: const LogoTitle('Take Attendance'),
           actions: [
+            if (_event != null && canEdit && _scouts.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.document_scanner_outlined),
+                tooltip: 'Scan the paper sign-in sheet',
+                onPressed: _scanStatus == null ? _scanSheet : null,
+              ),
             if (_event != null)
               IconButton(
                 icon: const Icon(Icons.print_outlined),
@@ -325,6 +445,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                   ],
                 ),
               ),
+              ..._scanCards(),
               if (!canEdit)
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16),
@@ -350,6 +471,15 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                     style: const TextStyle(fontSize: 17),
                   ),
                   subtitle: _subtitle(scout),
+                  secondary: _fromSheet.contains(scout['name'])
+                      ? const Tooltip(
+                          message: 'Ticked from the sign-in sheet',
+                          child: Icon(
+                            Icons.document_scanner_outlined,
+                            color: AppTheme.scoutingBlue,
+                          ),
+                        )
+                      : null,
                 ),
             ],
           ),
@@ -364,6 +494,115 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
       if ((scout['rank'] ?? '').isNotEmpty) scout['rank']!,
     ];
     return parts.isEmpty ? null : Text(parts.join(' - '));
+  }
+
+  List<Widget> _scanCards() {
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      if (_scanStatus != null)
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                Text(_scanStatus!),
+              ],
+            ),
+          ),
+        ),
+      if (_scanNote != null)
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          color: scheme.errorContainer,
+          child: ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(_scanNote!),
+          ),
+        ),
+      if (_fromSheet.isNotEmpty)
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: ListTile(
+            leading: const Icon(
+              Icons.document_scanner_outlined,
+              color: AppTheme.scoutingBlue,
+            ),
+            title: Text(
+              'Ticked ${_fromSheet.length} '
+              '${_fromSheet.length == 1 ? 'scout' : 'scouts'} from the '
+              'sign-in sheet',
+            ),
+            subtitle: const Text(
+              'They have the scanner mark below. Check them against the '
+              'paper, then save.',
+            ),
+          ),
+        ),
+      if (_visitors.isNotEmpty)
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Visitors and new scouts on the sheet',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text: [
+                              for (final visitor in _visitors)
+                                visitor.contact.isEmpty
+                                    ? visitor.name
+                                    : '${visitor.name}: ${visitor.contact}',
+                            ].join('\n'),
+                          ),
+                        );
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Copied the visitors')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Copy'),
+                    ),
+                  ],
+                ),
+                for (final visitor in _visitors)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      visitor.contact.isEmpty
+                          ? visitor.name
+                          : '${visitor.name}  (${visitor.contact})',
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Visitors aren\'t in the attendance. Add a new scout on the '
+                  'Scout Page to count them next time.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.scoutingWarmGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 }
 

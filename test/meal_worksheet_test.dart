@@ -11,6 +11,7 @@ import 'package:scouting_app/screens/meal_scan_screen.dart';
 import 'package:scouting_app/services/cloud/ai_relay.dart';
 import 'package:scouting_app/services/meal_plan_service.dart';
 import 'package:scouting_app/services/meal_worksheet_service.dart';
+import 'package:scouting_app/services/scan_sheet.dart';
 
 const meals = ['Friday dinner', 'Friday Cracker Barrel', 'Saturday breakfast'];
 const patrols = ['Duck Patrol', 'Fox'];
@@ -23,7 +24,7 @@ final photo = base64Decode(
 String answer(Map<String, dynamic> json) => jsonEncode(json);
 
 void main() {
-  tearDown(() => MealWorksheetService.clientForTests = null);
+  tearDown(() => ScanSheet.clientForTests = null);
 
   test('what the AI read is matched to the plan', () {
     final scan = MealWorksheetService.parse(
@@ -123,7 +124,7 @@ void main() {
       meals: meals,
       patrols: patrols,
     );
-    expect(body['model'], MealWorksheetService.model);
+    expect(body['model'], ScanSheet.model);
     expect(body['images'], ['abc']);
     expect(body['think'], isFalse);
     final format = body['format'] as Map;
@@ -136,7 +137,7 @@ void main() {
 
   test('a page is read by the AI on this computer', () async {
     late Map<String, dynamic> sent;
-    MealWorksheetService.clientForTests = MockClient((request) async {
+    ScanSheet.clientForTests = MockClient((request) async {
       sent = jsonDecode(request.body) as Map<String, dynamic>;
       return http.Response(
         jsonEncode({
@@ -163,7 +164,7 @@ void main() {
   });
 
   test('without Ollama or a troop computer, it says so', () async {
-    MealWorksheetService.clientForTests = MockClient(
+    ScanSheet.clientForTests = MockClient(
       (_) async => throw http.ClientException('refused'),
     );
     final result = await MealWorksheetService.readPage(

@@ -53,7 +53,7 @@ On phones (under 600 pixels wide) the camp has its own layout, spread over rows 
 
 The sun crosses the sky from 6 AM to 8 PM and the moon from 8 PM to 6 AM. The sky color and light change gradually. The flag is raised at sunrise and lowered at sunset.
 
-Debug tools (temporary): the bug button in the corner picks any time, jumps to each scene, fast-forwards a whole day in 2 minutes, and picks a season and a calendar day (any of the event scenes). `?camp_hour=21`, `?camp_season=winter` and `?camp_day=campout` (or `courtOfHonor`, `noMeeting`, `committee`, `councilActivity`, `oa`, `holiday`, `elections`, `serviceProject`, `advancement`, `swim`, `fundraiser`, `hike`) in the address start with those. Turn both off by setting `debugTools` to `false` in `campsite_clock.dart`.
+Debug tools (off for the troop; turn on with `debugTools` for development): the bug button in the corner picks any time, jumps to each scene, fast-forwards a whole day in 2 minutes, and picks a season and a calendar day (any of the event scenes). `?camp_hour=21`, `?camp_season=winter` and `?camp_day=campout` (or `courtOfHonor`, `noMeeting`, `committee`, `councilActivity`, `oa`, `holiday`, `elections`, `serviceProject`, `advancement`, `swim`, `fundraiser`, `hike`) in the address start with those. Turn both off by setting `debugTools` to `false` in `campsite_clock.dart`.
 
 The Upload Data page offers five file types: Roster, Advancements, Advancement Record (IAR), Activities and Program Calendar. Program Calendar reads both the yearly planning grid and plain date lists.
 
@@ -275,3 +275,14 @@ Use named routes:
 - Every printout except the year calendar keeps each section on one page: a section that won't fit in the space left starts on a new page (`PdfStyle.keepSections`). One longer than a whole page runs on, with its table's header row repeated.
 - A patrol's name gets "Patrol" after it only if it doesn't already say patrol (`patrolTitle`), so there's never "Duck Patrol Patrol" or "No patrol Patrol".
 - Event type colors are the same in the app (calendar, lists, chips), the monthly email and the year calendar PDF (`AppTheme.eventTypeColor`). General events (and any type without its own color) are olive gold; special events are teal; service projects are indigo.
+
+## Fill-in printouts and scanning
+
+Printouts that are filled in by hand and scanned back in share `ScanSheet` (`lib/services/scan_sheet.dart`): the scanner marks, set 26 points (about 0.36 inch) in from the paper's edge so printers don't cut them off, with page margins that keep clear of them; the red warning to only write inside the boxes and never draw, write or color on the marks; shrinking a photo to 1600 pixels; and reading it with the local Ollama's `qwen3-vl:8b`, or the troop computer's AI helper when the device has none. The model is asked to answer straight away (`/no_think`), has a limit on how long it can go on, and an empty answer (it thought in circles) is tried again, up to 3 times. They are:
+
+- **Meal worksheets** (above): read into the meal plan after a check screen.
+- **Sign-in sheet** (Take Attendance's printer button): scanned with Take Attendance's scanner button (Editors and Admins). Each page's photo is read for the scouts whose Here box has any mark (check, X, dot, line or scribble) and the visitors written in with their contact. Those scouts are ticked, with a scanner mark beside each and a card saying how many; nobody is unticked. Visitors are listed with a Copy button; they aren't in the attendance. Nothing is saved until **Save attendance**. Request kind `signin` in firestore.rules (Editors and Admins).
+
+- **Scanner Challenge** (`ScanTestScreen`, from the Scan Meal Worksheet screen's "First time? Try the Scanner Challenge"): a one-page test of how well the AI reads a Scout's writing. It has a name box, 10 camp-food words, amounts and prices to copy, and 6 tick boxes to mark a given way (a check, an X, a dot, a scribble, and two left empty). Scanning it scores each box: copied text counts as right when it matches apart from capitals, spaces and punctuation, so a misspelling counts as wrong; tick boxes are right when marked or empty as asked. The score earns a rank: Scout (any score), Tenderfoot 50%, Second Class 60%, First Class 70%, Star 80%, Life 90%, Eagle 100%. Below 80% it gives tips. Nothing is saved.
+
+The Calculation Page printout isn't scanned: which requirements are signed off comes from the Scoutbook reports, and the app has nowhere of its own to record them.

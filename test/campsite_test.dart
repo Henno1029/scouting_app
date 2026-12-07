@@ -371,14 +371,21 @@ void main() {
     );
   });
 
-  testWidgets('the debug button opens the debug panel', (tester) async {
+  testWidgets('the debug button shows only while debug tools are on', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: CampsiteBackground(child: SizedBox())),
       ),
     );
-    expect(CampsiteClock.debugTools, isTrue);
-    await tester.tap(find.byTooltip('Campsite time (debug)'));
+    final button = find.byTooltip('Campsite time (debug)');
+    if (!CampsiteClock.debugTools) {
+      // Off for the troop: leaders never see it.
+      expect(button, findsNothing);
+      return;
+    }
+    await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byType(CampsiteDebugPanel), findsOneWidget);
   });

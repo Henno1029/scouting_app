@@ -177,6 +177,11 @@ describe('the AI helper on the troop computer', () => {
     await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'scan')));
   });
 
+  it('only Editors and Admins can send a sign-in sheet to be read', async () => {
+    await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('parent', 'signin')));
+    await assertSucceeds(setDoc(doc(as('helper'), 'troops/t1/aiJobs/j2'), job('helper', 'signin')));
+  });
+
   it('nobody can ask in someone else\'s name or with an answer filled in', async () => {
     await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), job('leader')));
     await assertFails(setDoc(doc(as('parent'), 'troops/t1/aiJobs/j2'), { ...job('parent'), answer: 'made up' }));

@@ -70,14 +70,15 @@ class CsvImportService {
   ];
 
   static List<ImportTarget> get offered => [
-        for (final id in offeredIds) targetById(id),
-      ];
+    for (final id in offeredIds) targetById(id),
+  ];
 
   static const List<ImportTarget> targets = [
     ImportTarget(
       id: 'advancement',
       label: 'Advancements',
-      description: 'Scoutbook Plus Quick Export of advancement for the whole troop',
+      description:
+          'Scoutbook Plus Quick Export of advancement for the whole troop',
       storageKey: 'import_advancement',
       fields: [
         ImportField('memberId', 'BSA Member ID'),
@@ -107,7 +108,8 @@ class CsvImportService {
     ImportTarget(
       id: 'iar',
       label: 'Advancement Record (IAR)',
-      description: 'The Individual Advancement Record for one scout, from Scoutbook',
+      description:
+          'The Individual Advancement Record for one scout, from Scoutbook',
       storageKey: 'import_advancement',
       fields: [
         ImportField('memberId', 'BSA Member ID'),
@@ -165,7 +167,8 @@ class CsvImportService {
     ImportTarget(
       id: 'calendar',
       label: 'Program Calendar',
-      description: 'The yearly troop planning grid, or a list of dates and events',
+      description:
+          'The yearly troop planning grid, or a list of dates and events',
       storageKey: 'import_calendar',
       isGridLayout: true,
       fields: [
@@ -207,7 +210,8 @@ class CsvImportService {
     ImportTarget(
       id: 'roster',
       label: 'Roster',
-      description: 'Scoutbook roster: names, patrols, member IDs and parent emails',
+      description:
+          'Scoutbook roster: names, patrols, member IDs and parent emails',
       storageKey: 'scouts',
       fields: [
         ImportField('memberId', 'BSA Member ID'),

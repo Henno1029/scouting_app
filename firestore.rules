@@ -114,7 +114,7 @@ service cloud.firestore {
           && request.resource.data.askedBy == request.auth.uid
           && request.resource.data.status == 'waiting'
           && request.resource.data.seen == false
-          && request.resource.data.kind in ['ask', 'types', 'section', 'scan']
+          && request.resource.data.kind in ['ask', 'types', 'section', 'scan', 'signin']
           && (request.resource.data.kind == 'ask' || isEditor(troopId))
           && request.resource.data.label is string
           && request.resource.data.label.size() <= 300

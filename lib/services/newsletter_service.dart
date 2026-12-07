@@ -82,8 +82,8 @@ class NewsletterService {
   /// grid campouts often do.
   static String _place(Event event) =>
       event.location.trim().toLowerCase() == event.title.trim().toLowerCase()
-          ? ''
-          : event.location.trim();
+      ? ''
+      : event.location.trim();
 
   static bool isCampout(EventGroup group) {
     final type = group.first.type.toLowerCase().replaceAll(' ', '');

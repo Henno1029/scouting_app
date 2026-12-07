@@ -84,7 +84,9 @@ class PermissionState {
   /// Viewers can't edit anything. Editors and Admins can, and so can anyone
   /// who entered the special password.
   bool get canEdit =>
-      setupMode || (unlocked && !troopAccount) || level != PermissionLevel.viewer;
+      setupMode ||
+      (unlocked && !troopAccount) ||
+      level != PermissionLevel.viewer;
 
   /// Only Admins can change other users' permissions.
   bool get canAdmin => setupMode || level == PermissionLevel.admin;

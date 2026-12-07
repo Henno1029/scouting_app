@@ -13,10 +13,10 @@ class PositionTerm {
   const PositionTerm({required this.title, required this.start, this.end});
 
   Map<String, dynamic> toJson() => {
-        'title': title,
-        'start': start.toIso8601String(),
-        if (end != null) 'end': end!.toIso8601String(),
-      };
+    'title': title,
+    'start': start.toIso8601String(),
+    if (end != null) 'end': end!.toIso8601String(),
+  };
 
   static PositionTerm? fromJson(Map<String, dynamic> json) {
     final start = DateTime.tryParse(json['start']?.toString() ?? '');
@@ -58,9 +58,10 @@ class PositionService {
   static String keyFor(Map<String, String> scout) {
     final id = (scout['memberId'] ?? '').trim();
     if (id.isNotEmpty) return 'id:$id';
-    final name = (scout['name'] ?? '')
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final name = (scout['name'] ?? '').toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]'),
+      '',
+    );
     return 'name:$name';
   }
 
@@ -85,7 +86,9 @@ class PositionService {
   }
 
   static Future<void> save(
-      Map<String, String> scout, List<PositionTerm> terms) async {
+    Map<String, String> scout,
+    List<PositionTerm> terms,
+  ) async {
     final all = await _all();
     final prefs = await SharedPreferences.getInstance();
     all[keyFor(scout)] = terms.map((term) => term.toJson()).toList();
@@ -96,7 +99,10 @@ class PositionService {
   /// [until]. Overlapping terms count once, and the odd days left over from
   /// separate terms are added up into further whole months.
   static int monthsServed(
-      List<PositionTerm> terms, DateTime from, DateTime until) {
+    List<PositionTerm> terms,
+    DateTime from,
+    DateTime until,
+  ) {
     final spans = <(DateTime, DateTime)>[];
     for (final term in terms) {
       final start = term.start.isAfter(from) ? term.start : from;

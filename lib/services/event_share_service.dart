@@ -20,12 +20,21 @@ class EventShareService {
     final camping = type == 'campout' || type == 'camping';
     final nights = DateTime.utc(group.end.year, group.end.month, group.end.day)
         .difference(
-            DateTime.utc(group.start.year, group.start.month, group.start.day))
+          DateTime.utc(group.start.year, group.start.month, group.start.day),
+        )
         .inDays;
     final rows = <List<String>>[
       [
-        'BSA Member ID', 'First Name', 'Last Name', 'Event', 'Start Date',
-        'End Date', 'Type', 'Location', 'Nights', 'Service Hours',
+        'BSA Member ID',
+        'First Name',
+        'Last Name',
+        'Event',
+        'Start Date',
+        'End Date',
+        'Type',
+        'Location',
+        'Nights',
+        'Service Hours',
       ],
       for (final scout in scouts)
         () {
@@ -69,7 +78,8 @@ class EventShareService {
 
   /// Parent emails for [scouts], without repeats, and how many scouts had none.
   static ({List<String> emails, int missing}) parentEmails(
-      List<Map<String, String>> scouts) {
+    List<Map<String, String>> scouts,
+  ) {
     final emails = <String>[];
     var missing = 0;
     for (final scout in scouts) {
@@ -89,7 +99,9 @@ class EventShareService {
   /// addresses.
   static Uri mailto(List<String> bcc, String subject, String body) {
     String encode(String text) => Uri.encodeComponent(text);
-    return Uri.parse('mailto:?bcc=${bcc.map(encode).join(',')}'
-        '&subject=${encode(subject)}&body=${encode(body)}');
+    return Uri.parse(
+      'mailto:?bcc=${bcc.map(encode).join(',')}'
+      '&subject=${encode(subject)}&body=${encode(body)}',
+    );
   }
 }

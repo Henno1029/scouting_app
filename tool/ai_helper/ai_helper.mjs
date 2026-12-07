@@ -253,7 +253,7 @@ async function main() {
         request: '',
       });
       // What was asked stays private: only that one was answered.
-      log(`Answered a ${{ ask: 'question', scan: 'meal worksheet' }[job.kind] ?? 'sorting request'} in ${Math.round((Date.now() - started) / 1000)} seconds.`);
+      log(`Answered a ${{ ask: 'question', scan: 'meal worksheet', signin: 'sign-in sheet' }[job.kind] ?? 'sorting request'} in ${Math.round((Date.now() - started) / 1000)} seconds.`);
     } catch (error) {
       if (!(await ollamaRunning())) {
         // Ollama went away: put it back in line for when it returns.

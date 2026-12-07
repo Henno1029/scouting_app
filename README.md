@@ -119,6 +119,10 @@ firebase deploy --only firestore:rules
 
 Ask Your Troop and the AI sorting tools use Ollama on the device. Phones don't have it, so they use the troop computer's instead, through the troop's own Firebase and never any outside AI service. On the computer with Ollama, run `tool/ai_helper/start_ai_helper.bat` (see `tool/ai_helper/README.md`), then an Admin picks it on Troop Members. When that computer is off, questions can be put on queue, and the answer arrives in the app's notification bell. Scanning meal worksheets needs the picture model too: `ollama pull qwen3-vl:8b` on that computer.
 
+## Leader guide
+
+A one-page guide for the troop's adult leaders is in `docs/Leader_Guide.pdf` (made from `docs/leader_guide.html` with `python tool/make_leader_guide.py`). Print it or share it when leaders join.
+
 ## Tests
 
 Run `flutter test`. Every push to GitHub also runs the tests automatically (see `.github/workflows/tests.yml`), except the five that read real scout reports from `data/`, which stays off GitHub.

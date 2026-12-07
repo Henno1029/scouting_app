@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import '../services/cloud/ai_relay.dart';
 import '../services/meal_plan_service.dart';
 import '../services/meal_worksheet_service.dart';
+import '../services/scan_sheet.dart';
 import '../widgets/logo_title.dart';
+import 'scan_test_screen.dart';
 
 /// What to put in the meal plan: the patrol, and the meals as checked.
 typedef ScannedMeals = ({String patrol, List<PlannedMeal> meals});
@@ -106,7 +108,7 @@ class _MealScanScreenState extends State<MealScanScreen> {
       try {
         photo = widget.pickPhotos != null
             ? picked[i]
-            : await MealWorksheetService.preparePhoto(picked[i]);
+            : await ScanSheet.preparePhoto(picked[i]);
       } catch (_) {
         notes.add("Couldn't open $page as a picture.");
         continue;
@@ -260,6 +262,14 @@ class _MealScanScreenState extends State<MealScanScreen> {
             onPressed: _scan,
             icon: const Icon(Icons.add_a_photo_outlined),
             label: const Text('Take or choose photos'),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ScanTestScreen()),
+            ),
+            icon: const Icon(Icons.emoji_events_outlined),
+            label: const Text('First time? Try the Scanner Challenge'),
           ),
         ],
       ),

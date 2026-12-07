@@ -55,8 +55,10 @@ class ActivityLog {
   }
 
   static double _number(String text, String unit) {
-    final match = RegExp('(\\d+(?:\\.\\d+)?)\\s*$unit', caseSensitive: false)
-        .firstMatch(text);
+    final match = RegExp(
+      '(\\d+(?:\\.\\d+)?)\\s*$unit',
+      caseSensitive: false,
+    ).firstMatch(text);
     return match == null ? 0 : double.parse(match.group(1)!);
   }
 
@@ -66,9 +68,26 @@ class ActivityLog {
   }
 
   static const List<String> _outdoorWords = [
-    'camp', 'hike', 'hiking', 'backpack', 'swim', 'canoe', 'kayak', 'paddl',
-    'outdoor', 'trail', 'park', 'klondike', 'climb', 'fishing', 'orienteer',
-    'snow', 'ski', 'bike', 'cycling', 'overnight',
+    'camp',
+    'hike',
+    'hiking',
+    'backpack',
+    'swim',
+    'canoe',
+    'kayak',
+    'paddl',
+    'outdoor',
+    'trail',
+    'park',
+    'klondike',
+    'climb',
+    'fishing',
+    'orienteer',
+    'snow',
+    'ski',
+    'bike',
+    'cycling',
+    'overnight',
   ];
 
   static Future<ActivityLog> load() async {
@@ -80,12 +99,12 @@ class ActivityLog {
       final event = row['event']?.toString() ?? '';
       final label = '${row['activity'] ?? ''} $event'.toLowerCase();
       final nights = _measure(row, 'nights', r'nights?\b');
-      final overnight = nights > 0 ||
-          label.contains('camp') ||
-          label.contains('overnight');
+      final overnight =
+          nights > 0 || label.contains('camp') || label.contains('overnight');
       final service = label.contains('service');
-      final hours =
-          service ? _measure(row, 'hours', r'(?:hours?|hrs?)\b') : 0.0;
+      final hours = service
+          ? _measure(row, 'hours', r'(?:hours?|hrs?)\b')
+          : 0.0;
       final eventKey = '${AppDates.dayKey(date)}|${_normalize(event)}';
       final activity = LoggedActivity(
         date: date,
@@ -107,7 +126,8 @@ class ActivityLog {
       }
     }
     return ActivityLog._({
-      for (final entry in byScout.entries) entry.key: entry.value.values.toList(),
+      for (final entry in byScout.entries)
+        entry.key: entry.value.values.toList(),
     });
   }
 
@@ -121,8 +141,12 @@ class ActivityProgressService {
       ? value.toInt().toString()
       : value.toStringAsFixed(1);
 
-  static LoggedCredit _activities(List<LoggedActivity> log, int total,
-      int outdoor, int overnight) {
+  static LoggedCredit _activities(
+    List<LoggedActivity> log,
+    int total,
+    int outdoor,
+    int overnight,
+  ) {
     final activities = log.where((a) => !a.meeting).toList();
     final outside = activities.where((a) => a.outdoor).length;
     final nights = activities.where((a) => a.overnight).length;
@@ -164,7 +188,9 @@ class ActivityProgressService {
     final nights = log.where((a) => a.overnight).length;
     return {
       'Tenderfoot 1b': LoggedCredit(
-          nights >= 1, '$nights ${nights == 1 ? 'campout' : 'campouts'} logged'),
+        nights >= 1,
+        '$nights ${nights == 1 ? 'campout' : 'campouts'} logged',
+      ),
       'Tenderfoot 7b': _hours(hours, 1),
       'Second Class 1a': _activities(log, 5, 3, 2),
       'Second Class 8e': _hours(hours - 1, 2),
@@ -173,8 +199,11 @@ class ActivityProgressService {
       if (rankDates.containsKey('First Class'))
         'Star 4': _hours(hoursSince('First Class'), 6),
       if (rankDates.containsKey('Star'))
-        'Life 4': _hours(hoursSince('Star'), 6,
-            extra: ', 3 must be conservation'),
+        'Life 4': _hours(
+          hoursSince('Star'),
+          6,
+          extra: ', 3 must be conservation',
+        ),
     };
   }
 }

@@ -52,7 +52,7 @@ class RequirementCalculator {
     if (credit == null) return requirement.displaySummary;
     return credit.met
         ? '${requirement.summary} (met from attendance, ${credit.detail}; '
-            'record it in Scoutbook)'
+              'record it in Scoutbook)'
         : '${requirement.displaySummary}. So far: ${credit.detail}';
   }
 
