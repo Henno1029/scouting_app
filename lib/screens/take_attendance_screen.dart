@@ -193,6 +193,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   /// Reads photos of the paper sign-in sheet and ticks the scouts whose
   /// boxes are marked, for the leader to check before saving.
   Future<void> _scanSheet() async {
+    ScanSheet.warmUp();
     final List<Uint8List> photos;
     try {
       photos = widget.pickPhotos != null
@@ -217,7 +218,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
       setState(
         () => _scanStatus =
             'Reading ${photos.length == 1 ? 'the sign-in sheet' : 'page ${i + 1} of ${photos.length}'}. '
-            'This takes about a minute a page.',
+            'This takes a few seconds a page.',
       );
       Uint8List photo;
       try {

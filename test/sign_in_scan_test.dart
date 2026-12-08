@@ -38,6 +38,26 @@ void main() {
     expect(SignInScanService.parse('no', scouts: scouts), isNull);
   });
 
+  test('each row says what is in its box; any mark means they came', () {
+    final scan = SignInScanService.parse(
+      jsonEncode({
+        'rows': [
+          {'name': 'Alex Tester', 'box': 'dot'},
+          {'name': 'Sam Tester', 'box': 'empty'},
+          {'name': 'Jo Tester', 'box': 'x'},
+          {'name': 'Someone Else', 'box': 'check'},
+        ],
+        'visitors': [],
+      }),
+      scouts: scouts,
+    )!;
+    expect(scan.here, {'Alex Tester', 'Jo Tester'});
+    final body = SignInScanService.requestBody(photoBase64: '', scouts: scouts);
+    expect(body['model'], ScanSheet.model);
+    expect(body['keep_alive'], ScanSheet.keepAlive);
+    expect((body['format'] as Map)['required'], ['rows', 'visitors']);
+  });
+
   test('pages are put together without repeating visitors', () {
     final scan = SignInScanService.combine([
       const SignInScan(

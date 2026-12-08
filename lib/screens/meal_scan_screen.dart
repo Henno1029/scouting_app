@@ -65,6 +65,7 @@ class _MealScanScreenState extends State<MealScanScreen> {
 
   Future<List<Uint8List>> _pick() async {
     if (widget.pickPhotos != null) return widget.pickPhotos!();
+    ScanSheet.warmUp();
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: 'Photos of the worksheet',
@@ -102,7 +103,7 @@ class _MealScanScreenState extends State<MealScanScreen> {
       setState(
         () => _status =
             'Reading ${picked.length == 1 ? 'the page' : 'page ${i + 1} of ${picked.length}'}. '
-            'This takes about a minute a page.',
+            'This takes a few seconds a page.',
       );
       Uint8List photo;
       try {

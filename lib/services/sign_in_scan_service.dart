@@ -24,6 +24,16 @@ class SignInScan {
 class SignInScanService {
   SignInScanService._();
 
+  /// What a HERE box can hold; anything but "empty" means they came.
+  static const List<String> boxes = [
+    'empty',
+    'check',
+    'x',
+    'dot',
+    'line',
+    'scribble',
+  ];
+
   /// The request for Ollama to read one page. [scouts] are the names
   /// printed on the sheet.
   static Map<String, dynamic> requestBody({
@@ -33,14 +43,23 @@ class SignInScanService {
     'model': ScanSheet.model,
     'stream': false,
     'think': false,
-    'keep_alive': '10m',
+    'keep_alive': ScanSheet.keepAlive,
     'images': [photoBase64],
     'format': {
       'type': 'object',
       'properties': {
-        'here': {
+        // Saying what's in every box makes the model look at each row;
+        // asked only for the marked ones, it skipped some and added others.
+        'rows': {
           'type': 'array',
-          'items': {'type': 'string', 'enum': scouts},
+          'items': {
+            'type': 'object',
+            'properties': {
+              'name': {'type': 'string', 'enum': scouts},
+              'box': {'type': 'string', 'enum': boxes},
+            },
+            'required': ['name', 'box'],
+          },
         },
         'visitors': {
           'type': 'array',
@@ -54,22 +73,21 @@ class SignInScanService {
           },
         },
       },
-      'required': ['here', 'visitors'],
+      'required': ['rows', 'visitors'],
     },
     'options': ScanSheet.options(),
     'prompt':
         'This is a photo of a page of a paper sign-in sheet. Each row has a '
-        'number, a HERE box, and a printed scout name. A scout who came has '
-        'a mark in their HERE box: a check, an X, a dot, a line or a '
-        'scribble. Look at each row in turn.\n'
-        'In "here", list the printed name of every row whose HERE box has '
-        'any mark in it. Leave out rows whose box is empty. Only use names '
-        'printed on this page.\n'
-        'If this page has a "Visitors and new scouts" table, it has blank '
-        'lines where people wrote their own name and a parent phone or '
-        'email. In "visitors", copy each handwritten name and its contact '
-        'exactly ("" if none). Leave out empty lines; if this page has no '
-        'such table, "visitors" is []. Do not make anything up.'
+        'number, a HERE box, and a printed scout name.\n'
+        'In "rows", go down the page and give every printed scout row on '
+        'this page, in order: its printed name, and what is in its HERE '
+        'box: "empty" if the box is blank, otherwise "check", "x", "dot", '
+        '"line" or "scribble". Only use names printed on this page.\n'
+        'If this page has a "Visitors and new scouts" table, people wrote '
+        'their own name and a parent phone or email on its lines. In '
+        '"visitors", copy each handwritten name and its contact exactly, '
+        'letter by letter ("" if none). Leave out empty lines; if this page '
+        'has no such table, "visitors" is []. Do not make anything up.'
         '${ScanSheet.noThinking}',
   };
 
@@ -92,6 +110,10 @@ class SignInScanService {
     final byKey = {for (final name in scouts) key(name): name};
     return SignInScan(
       here: {
+        for (final row in (decoded['rows'] as List?) ?? const [])
+          if (row is Map && '${row['box'] ?? 'empty'}' != 'empty')
+            ?byKey[key(row['name'])],
+        // Answers in the older form: just the names of those who came.
         for (final name in (decoded['here'] as List?) ?? const [])
           ?byKey[key(name)],
       },

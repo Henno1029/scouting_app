@@ -12,8 +12,8 @@ AI service on the internet.
 
 1. Make sure Ollama is installed and running on this computer, with the
    `qwen3:8b` model (`ollama pull qwen3:8b`) for questions and sorting, and
-   the `qwen3-vl:8b` model (`ollama pull qwen3-vl:8b`) for reading scanned
-   meal worksheets and sign-in sheets.
+   the `qwen3.5` model (`ollama pull qwen3.5`) for reading scanned meal
+   worksheets, sign-in sheets, permission slips and the Scanner Challenge.
 2. Install Node.js from https://nodejs.org if it isn't installed.
 3. Double-click `start_ai_helper.bat`. The first time, it installs what it
    needs, then asks for the troop join code. In the app, the join code is on

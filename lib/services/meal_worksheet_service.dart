@@ -293,7 +293,7 @@ class MealWorksheetService {
       'model': ScanSheet.model,
       'stream': false,
       'think': false,
-      'keep_alive': '10m',
+      'keep_alive': ScanSheet.keepAlive,
       'images': [photoBase64],
       'format': {
         'type': 'object',

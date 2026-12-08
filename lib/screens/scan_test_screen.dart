@@ -50,6 +50,7 @@ class _ScanTestScreenState extends State<ScanTestScreen> {
   }
 
   Future<void> _scan() async {
+    ScanSheet.warmUp();
     Uint8List? photo;
     try {
       if (widget.pickPhoto != null) {
@@ -154,7 +155,7 @@ class _ScanTestScreenState extends State<ScanTestScreen> {
                     children: [
                       CircularProgressIndicator(),
                       SizedBox(height: 12),
-                      Text('Reading the page. This takes about a minute.'),
+                      Text('Reading the page. This takes a few seconds.'),
                     ],
                   ),
                 ),

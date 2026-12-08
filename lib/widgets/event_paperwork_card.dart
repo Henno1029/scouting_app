@@ -136,6 +136,7 @@ class _EventPaperworkCardState extends State<EventPaperworkCard> {
   /// Reads photos of signed slips and ticks Slip (and Paid, if the payment
   /// box is marked) for each one signed.
   Future<void> _scanSlips() async {
+    ScanSheet.warmUp();
     final List<Uint8List> photos;
     try {
       photos = widget.pickPhotos != null
@@ -163,7 +164,7 @@ class _EventPaperworkCardState extends State<EventPaperworkCard> {
       setState(
         () => _scanStatus =
             'Reading slip ${i + 1} of ${photos.length}. '
-            'This takes about a minute a slip.',
+            'This takes a few seconds a slip.',
       );
       Uint8List photo;
       try {

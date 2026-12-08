@@ -118,7 +118,7 @@ firebase deploy --only firestore:rules
 
 ## AI on phones (the troop computer's AI helper)
 
-Ask Your Troop and the AI sorting tools use Ollama on the device. Phones don't have it, so they use the troop computer's instead, through the troop's own Firebase and never any outside AI service. On the computer with Ollama, run `tool/ai_helper/start_ai_helper.bat` (see `tool/ai_helper/README.md`), then an Admin picks it on Troop Members. When that computer is off, questions can be put on queue, and the answer arrives in the app's notification bell. Scanning meal worksheets, sign-in sheets and permission slips needs the picture model too: `ollama pull qwen3-vl:8b` on that computer. The skit generator uses `qwen3:8b`, the same as Ask Your Troop.
+Ask Your Troop and the AI sorting tools use Ollama on the device. Phones don't have it, so they use the troop computer's instead, through the troop's own Firebase and never any outside AI service. On the computer with Ollama, run `tool/ai_helper/start_ai_helper.bat` (see `tool/ai_helper/README.md`), then an Admin picks it on Troop Members. When that computer is off, questions can be put on queue, and the answer arrives in the app's notification bell. Scanning meal worksheets, sign-in sheets and permission slips needs the picture model too: `ollama pull qwen3.5` on that computer. The skit generator uses `qwen3:8b`, the same as Ask Your Troop.
 
 ## Weather
 

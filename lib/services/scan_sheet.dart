@@ -22,8 +22,15 @@ class ScanSheet {
   /// printer doesn't cut them off (most can't print the outer quarter inch).
   static const double inset = 26;
 
-  /// The local Ollama model that can read pictures.
-  static const String model = 'qwen3-vl:8b';
+  /// The local Ollama model that can read pictures. It's asked to answer
+  /// straight away: reading a page then takes a second or two on a
+  /// graphics card, where qwen3-vl:8b thought for 7 to 30 seconds first
+  /// (it ignores being told not to) and read no better.
+  static const String model = 'qwen3.5';
+
+  /// How long Ollama keeps the model loaded after a page, so the next page
+  /// or the next scan doesn't wait for it to load again.
+  static const String keepAlive = '30m';
 
   /// Photos are shrunk to this many pixels on their long side: enough to
   /// read handwriting, and small enough to send to the troop computer.
@@ -40,8 +47,11 @@ class ScanSheet {
   /// answer, and a limit on how long it can go on.
   static Map<String, dynamic> options() => {
     'temperature': 0,
-    'num_ctx': 16384,
-    'num_predict': 6000,
+    // A photo is about 2,200 tokens; a page's answer is a few hundred.
+    // More room than needed only takes graphics memory, which can push
+    // part of the model onto the much slower processor.
+    'num_ctx': 8192,
+    'num_predict': 3000,
   };
 
   /// Added to each prompt, asking the model to answer without thinking it
@@ -227,6 +237,25 @@ class ScanSheet {
 
   /// For tests: answers instead of Ollama.
   static http.Client? clientForTests;
+
+  /// Starts loading the model on this device's Ollama, if it has one, while
+  /// the leader is still taking photos. Loading can take longer than
+  /// reading the page. Nothing happens without Ollama here.
+  static void warmUp({String host = OllamaTypeClassifier.defaultHost}) {
+    if (clientForTests != null) return;
+    final client = http.Client();
+    unawaited(
+      client
+          .post(
+            Uri.parse('$host/api/generate'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'model': model, 'keep_alive': keepAlive}),
+          )
+          .timeout(const Duration(minutes: 2))
+          .then((_) {}, onError: (Object _) {})
+          .whenComplete(client.close),
+    );
+  }
 
   /// Sends [body] (an Ollama /api/generate request with a photo) to the
   /// local Ollama, or to the troop computer when this device doesn't have
